@@ -30,11 +30,33 @@ docker compose up --build
 
 Открыть: http://localhost — лендинг; приложение: http://localhost/feed/
 
-Создать пользователя:
+Регистрация в SPA: `/register/` (закрытый бета-тест: опрос → подтверждение email →
+одобрение заявки в `/admin/` → доступ). Сброс пароля: `/forgot-password/`.
+
+Заявки: Django Admin → «Заявки на регистрацию» (действия «Одобрить» / «Отклонить»).
+
+Создать суперпользователя вручную:
 
 ```bash
 docker compose exec backend python manage.py createsuperuser
 ```
+
+### Почта (Яндекс для домена)
+
+В `.env` на сервере задайте SMTP:
+
+```env
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=smtp.yandex.ru
+EMAIL_PORT=465
+EMAIL_USE_SSL=1
+EMAIL_HOST_USER=noreply@your-domain.example
+EMAIL_HOST_PASSWORD=<пароль приложения или ящика>
+DEFAULT_FROM_EMAIL=VSRALA <noreply@your-domain.example>
+```
+
+Локально по умолчанию письма пишутся в консоль Django (`console` backend при `DEBUG=1`).
+Отправка идёт через Celery. В настройках профиля можно отключить все email-уведомления или отдельные типы (комментарии, реакции, подписки). Письма подтверждения email и сброса пароля приходят всегда.
 
 ## Деплой на сервер (домен + HTTPS)
 

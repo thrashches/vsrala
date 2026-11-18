@@ -4,6 +4,18 @@ from api import views
 
 urlpatterns = [
     path('auth/token/', views.ObtainAuthTokenView.as_view(), name='api_token'),
+    path('auth/register/', views.RegisterView.as_view(), name='api_register'),
+    path('auth/verify-email/', views.VerifyEmailView.as_view(), name='api_verify_email'),
+    path(
+        'auth/password-reset/',
+        views.PasswordResetRequestView.as_view(),
+        name='api_password_reset',
+    ),
+    path(
+        'auth/password-reset/confirm/',
+        views.PasswordResetConfirmView.as_view(),
+        name='api_password_reset_confirm',
+    ),
     path('auth/logout/', views.LogoutView.as_view(), name='api_logout'),
 
     path('activities/', views.ActivityListCreateView.as_view(), name='api_activity_list'),

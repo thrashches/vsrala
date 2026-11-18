@@ -52,6 +52,22 @@ class Profile(AbstractUser):
     instagram = models.CharField(max_length=255, blank=True, verbose_name='Instagram')
     vk = models.CharField(max_length=255, blank=True, verbose_name='VK')
     is_public = models.BooleanField(default=True, verbose_name='открытый профиль')
+    email_verified = models.BooleanField(default=True, verbose_name='email подтверждён')
+    email_notifications_enabled = models.BooleanField(
+        default=True, verbose_name='email-уведомления включены',
+    )
+    notify_comment = models.BooleanField(
+        default=True, verbose_name='уведомлять о комментариях',
+    )
+    notify_reaction = models.BooleanField(
+        default=True, verbose_name='уведомлять о реакциях',
+    )
+    notify_follow_request = models.BooleanField(
+        default=True, verbose_name='уведомлять о запросах на подписку',
+    )
+    notify_new_follower = models.BooleanField(
+        default=True, verbose_name='уведомлять о новых подписчиках',
+    )
     ftp = models.PositiveIntegerField(blank=True, null=True, verbose_name='FTP')
     max_heart_rate = models.PositiveIntegerField(
         blank=True, null=True, verbose_name='максимальный пульс',
@@ -203,3 +219,69 @@ class ProfileMetricSample(models.Model):
 
     def __str__(self):
         return f'{self.profile_id} {self.metric}={self.value} @ {self.recorded_on}'
+
+
+class RegistrationApplication(models.Model):
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Ожидает'
+        APPROVED = 'approved', 'Одобрена'
+        REJECTED = 'rejected', 'Отклонена'
+
+    class ReferralSource(models.TextChoices):
+        FRIENDS = 'friends', 'От друзей / знакомых'
+        SOCIAL = 'social', 'Соцсети / мессенджеры'
+        SEARCH = 'search', 'Поиск в интернете'
+        CLUB = 'club', 'Велоклуб / сообщество'
+        OTHER = 'other', 'Другое'
+
+    class Meta:
+        verbose_name = 'заявка на регистрацию'
+        verbose_name_plural = 'заявки на регистрацию'
+        ordering = ['-created_at']
+
+    user = models.OneToOneField(
+        Profile,
+        on_delete=models.CASCADE,
+        related_name='registration_application',
+        verbose_name='пользователь',
+    )
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+        verbose_name='статус',
+        db_index=True,
+    )
+    referral_source = models.CharField(
+        max_length=32,
+        choices=ReferralSource.choices,
+        verbose_name='откуда узнали',
+    )
+    referral_detail = models.CharField(
+        max_length=255,
+        blank=True,
+        verbose_name='уточнение источника',
+    )
+    about = models.TextField(
+        blank=True,
+        max_length=1000,
+        verbose_name='немного о себе',
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='создана')
+    reviewed_at = models.DateTimeField(blank=True, null=True, verbose_name='рассмотрена')
+    reviewed_by = models.ForeignKey(
+        Profile,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name='reviewed_registration_applications',
+        verbose_name='рассмотрел',
+    )
+    admin_note = models.CharField(
+        max_length=500,
+        blank=True,
+        verbose_name='заметка администратора',
+    )
+
+    def __str__(self):
+        return f'{self.user.email} ({self.get_status_display()})'

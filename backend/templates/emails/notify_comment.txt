@@ -1,0 +1,6 @@
+Здравствуйте, {{ display_name }}!
+
+{{ actor_name }} прокомментировал(а) вашу тренировку «{{ activity_title }}».
+{{ activity_url }}
+
+Настройки уведомлений: {{ settings_url }}

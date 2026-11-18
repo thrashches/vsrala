@@ -1,0 +1,6 @@
+Здравствуйте, {{ display_name }}!
+
+{{ actor_name }} поставил(а) реакцию {{ emoji }} на вашу тренировку «{{ activity_title }}».
+{{ activity_url }}
+
+Настройки уведомлений: {{ settings_url }}

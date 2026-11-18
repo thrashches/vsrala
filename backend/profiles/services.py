@@ -37,9 +37,15 @@ def toggle_follow(*, viewer: Profile, target: Profile) -> FollowToggleResult:
         if target.is_public or they_follow_me:
             Follow.objects.create(user=viewer, following=target)
             is_following = True
+            from notifications.tasks import notify_new_follower_task
+
+            notify_new_follower_task.delay(target.pk, viewer.pk)
         else:
             FollowRequest.objects.create(from_user=viewer, to_user=target)
             request_pending = True
+            from notifications.tasks import notify_follow_request_task
+
+            notify_follow_request_task.delay(target.pk, viewer.pk)
 
     return FollowToggleResult(
         is_following=is_following,
@@ -49,11 +55,16 @@ def toggle_follow(*, viewer: Profile, target: Profile) -> FollowToggleResult:
 
 
 def accept_follow_request(*, follow_request: FollowRequest) -> None:
+    from_user = follow_request.from_user
+    to_user = follow_request.to_user
     Follow.objects.get_or_create(
-        user=follow_request.from_user,
-        following=follow_request.to_user,
+        user=from_user,
+        following=to_user,
     )
     follow_request.delete()
+    from notifications.tasks import notify_follow_accepted_task
+
+    notify_follow_accepted_task.delay(from_user.pk, to_user.pk)
 
 
 def reject_follow_request(*, follow_request: FollowRequest) -> None:

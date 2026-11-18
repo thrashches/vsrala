@@ -3,6 +3,14 @@ import { api, apiDownload } from './client'
 export const authApi = {
   login: (email, password) =>
     api('/auth/token/', { method: 'POST', body: { email, password }, auth: false }),
+  register: (body) =>
+    api('/auth/register/', { method: 'POST', body, auth: false }),
+  verifyEmail: (uid, token) =>
+    api('/auth/verify-email/', { method: 'POST', body: { uid, token }, auth: false }),
+  passwordReset: (email) =>
+    api('/auth/password-reset/', { method: 'POST', body: { email }, auth: false }),
+  passwordResetConfirm: (body) =>
+    api('/auth/password-reset/confirm/', { method: 'POST', body, auth: false }),
   logout: () => api('/auth/logout/', { method: 'POST' }),
 }
 

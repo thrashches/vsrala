@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/4.0/ref/settings/
 """
 import os
+import sys
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -76,6 +77,7 @@ INSTALLED_APPS = [
     'webinterface.apps.WebinterfaceConfig',
     'integrations.apps.IntegrationsConfig',
     'routes.apps.RoutesConfig',
+    'notifications.apps.NotificationsConfig',
     'api.apps.ApiConfig',
 ]
 
@@ -155,6 +157,25 @@ AUTH_PASSWORD_VALIDATORS = [
 
 AUTH_USER_MODEL = 'profiles.Profile'
 
+# Email (Yandex SMTP for domain mail; console backend for local dev)
+EMAIL_BACKEND = os.environ.get(
+    'EMAIL_BACKEND',
+    'django.core.mail.backends.console.EmailBackend' if DEBUG
+    else 'django.core.mail.backends.smtp.EmailBackend',
+)
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.yandex.ru')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '465'))
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', '1').lower() in ('1', 'true', 'yes', 'on')
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', '0').lower() in ('1', 'true', 'yes', 'on')
+EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '20'))
+DEFAULT_FROM_EMAIL = os.environ.get(
+    'DEFAULT_FROM_EMAIL',
+    EMAIL_HOST_USER or 'noreply@localhost',
+)
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+
 # SPA routes (nginx). Named webinterface URLs remain only if ENABLE_LEGACY_UI=1.
 LOGIN_URL = '/login/'
 LOGOUT_REDIRECT_URL = '/login/'
@@ -200,6 +221,10 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULER = 'django_celery_beat.schedulers:DatabaseScheduler'
+# Avoid hanging on Redis when running `manage.py test` without a broker.
+if 'test' in sys.argv:
+    CELERY_TASK_ALWAYS_EAGER = True
+    CELERY_TASK_EAGER_PROPAGATES = True
 CELERY_BEAT_SCHEDULE = {
     'sync-intervals-every-15-minutes': {
         'task': 'integrations.tasks.sync_all_connections',
@@ -239,8 +264,9 @@ SPECTACULAR_SETTINGS = {
     'TITLE': 'VSRALA API',
     'DESCRIPTION': (
         'REST API сервиса велотренировок. '
-        'Авторизация: получите токен через POST /api/auth/token/ '
-        '(email + password), затем передавайте заголовок '
+        'Регистрация: POST /api/auth/register/, подтверждение email: '
+        'POST /api/auth/verify-email/. '
+        'Авторизация: POST /api/auth/token/ (email + password), затем '
         '`Authorization: Token <key>`.'
     ),
     'VERSION': '1.0.0',
@@ -248,7 +274,7 @@ SPECTACULAR_SETTINGS = {
     'COMPONENT_SPLIT_REQUEST': True,
     'SCHEMA_PATH_PREFIX': r'/api/',
     'TAGS': [
-        {'name': 'auth', 'description': 'Токены'},
+        {'name': 'auth', 'description': 'Регистрация, токены, сброс пароля'},
         {'name': 'activities', 'description': 'Тренировки'},
         {'name': 'leaders', 'description': 'Лидеры недели'},
         {'name': 'people', 'description': 'Люди и подписки'},

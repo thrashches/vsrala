@@ -54,11 +54,22 @@ def create_comment(activity, profile, text):
         raise ValueError('empty')
     if len(cleaned) > COMMENT_TEXT_MAX_LENGTH:
         raise ValueError('too_long')
-    return ActivityComment.objects.create(
+    comment = ActivityComment.objects.create(
         activity=activity,
         profile=profile,
         text=cleaned,
     )
+    owner_id = activity.profile_id
+    if owner_id and owner_id != profile.pk:
+        from notifications.tasks import notify_comment_task
+
+        notify_comment_task.delay(
+            owner_id,
+            profile.pk,
+            activity.pk,
+            activity.title or '',
+        )
+    return comment
 
 
 def update_comment(comment, text):

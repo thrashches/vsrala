@@ -53,16 +53,20 @@ from api.serializers import (
     GarminSyncZonesResponseSerializer,
     MeSerializer,
     PasswordChangeSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
     ProfileDetailSerializer,
     ProfileSearchSerializer,
     ReactionSerializer,
     ReactionSummarySerializer,
+    RegisterSerializer,
     RouteDetailSerializer,
     RouteFromActivitySerializer,
     RouteListSerializer,
     RouteUpdateSerializer,
     RouteUploadSerializer,
     StatusSerializer,
+    VerifyEmailSerializer,
 )
 from integrations import garmin_sync as garmin_sync_service
 from integrations.garmin_client import GarminApiError
@@ -128,6 +132,27 @@ def _annotate_following(viewer, profiles):
     return profiles
 
 
+def _auth_token_payload(user):
+    token, _ = Token.objects.get_or_create(user=user)
+    return {
+        'token': token.key,
+        'user_id': user.pk,
+        'email': user.email,
+        'display_name': user.display_name,
+    }
+
+
+def _user_from_uid(uid: str):
+    from django.utils.encoding import force_str
+    from django.utils.http import urlsafe_base64_decode
+
+    try:
+        pk = force_str(urlsafe_base64_decode(uid))
+        return Profile.objects.filter(pk=pk).first()
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 class ObtainAuthTokenView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -144,12 +169,145 @@ class ObtainAuthTokenView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data['user']
-        token, _ = Token.objects.get_or_create(user=user)
+        return Response(_auth_token_payload(user))
+
+
+class RegisterView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(
+        tags=['auth'],
+        request=RegisterSerializer,
+        responses={201: StatusSerializer},
+        summary='Регистрация',
+    )
+    def post(self, request):
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        from notifications.tasks import send_verification_email_task
+
+        send_verification_email_task.delay(user.pk)
+        return Response(
+            {
+                'status': 'registered',
+                'detail': (
+                    'Проверьте почту и подтвердите email. '
+                    'После подтверждения заявка уйдёт на одобрение администратору.'
+                ),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class VerifyEmailView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(
+        tags=['auth'],
+        request=VerifyEmailSerializer,
+        responses={200: StatusSerializer},
+        summary='Подтвердить email',
+    )
+    def post(self, request):
+        serializer = VerifyEmailSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = _user_from_uid(serializer.validated_data['uid'])
+        from notifications.tokens import email_verify_token_generator
+
+        if (
+            user is None
+            or not email_verify_token_generator.check_token(
+                user, serializer.validated_data['token'],
+            )
+        ):
+            raise ValidationError({'token': 'Ссылка недействительна или устарела'})
+
+        already_verified = user.email_verified
+        if not already_verified:
+            user.email_verified = True
+            user.is_active = False
+            user.save(update_fields=['email_verified', 'is_active'])
+
+            from notifications.tasks import (
+                notify_admins_new_registration_task,
+                send_registration_pending_email_task,
+            )
+            from profiles.models import RegistrationApplication
+
+            application = getattr(user, 'registration_application', None)
+            if application is None:
+                application = RegistrationApplication.objects.filter(user=user).first()
+            if application and application.status == RegistrationApplication.Status.PENDING:
+                notify_admins_new_registration_task.delay(application.pk)
+            send_registration_pending_email_task.delay(user.pk)
+
         return Response({
-            'token': token.key,
-            'user_id': user.pk,
-            'email': user.email,
-            'display_name': user.display_name,
+            'status': 'pending_approval',
+            'detail': (
+                'Email подтверждён. Заявка отправлена администратору — '
+                'мы сообщим, когда доступ будет одобрен.'
+            ),
+        })
+
+
+class PasswordResetRequestView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(
+        tags=['auth'],
+        request=PasswordResetRequestSerializer,
+        responses={200: StatusSerializer},
+        summary='Запросить сброс пароля',
+    )
+    def post(self, request):
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = Profile.objects.normalize_email(serializer.validated_data['email'])
+        user = Profile.objects.filter(email__iexact=email).first()
+        if user and user.is_active:
+            from notifications.tasks import send_password_reset_email_task
+
+            send_password_reset_email_task.delay(user.pk)
+        return Response({
+            'status': 'ok',
+            'detail': 'Если аккаунт существует, мы отправили письмо со ссылкой',
+        })
+
+
+class PasswordResetConfirmView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(
+        tags=['auth'],
+        request=PasswordResetConfirmSerializer,
+        responses={200: StatusSerializer},
+        summary='Подтвердить сброс пароля',
+    )
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = _user_from_uid(serializer.validated_data['uid'])
+        from notifications.tokens import password_reset_token_generator
+
+        if (
+            user is None
+            or not password_reset_token_generator.check_token(
+                user, serializer.validated_data['token'],
+            )
+        ):
+            raise ValidationError({'token': 'Ссылка недействительна или устарела'})
+
+        user.set_password(serializer.validated_data['new_password'])
+        user.save(update_fields=['password'])
+        Token.objects.filter(user=user).delete()
+        return Response({
+            'status': 'password_reset',
+            'detail': 'Пароль обновлён, войдите с новым паролем',
         })
 
 

@@ -88,6 +88,11 @@ export default function SettingsPage() {
   const [ftp, setFtp] = useState('')
   const [maxHr, setMaxHr] = useState('')
   const [isPublic, setIsPublic] = useState(true)
+  const [emailNotificationsEnabled, setEmailNotificationsEnabled] = useState(true)
+  const [notifyComment, setNotifyComment] = useState(true)
+  const [notifyReaction, setNotifyReaction] = useState(true)
+  const [notifyFollowRequest, setNotifyFollowRequest] = useState(true)
+  const [notifyNewFollower, setNotifyNewFollower] = useState(true)
   const [powerZones, setPowerZones] = useState([])
   const [hrZones, setHrZones] = useState([])
   const [photo, setPhoto] = useState(null)
@@ -111,6 +116,11 @@ export default function SettingsPage() {
         setFtp(data.ftp ?? '')
         setMaxHr(data.max_heart_rate ?? '')
         setIsPublic(!!data.is_public)
+        setEmailNotificationsEnabled(data.email_notifications_enabled !== false)
+        setNotifyComment(data.notify_comment !== false)
+        setNotifyReaction(data.notify_reaction !== false)
+        setNotifyFollowRequest(data.notify_follow_request !== false)
+        setNotifyNewFollower(data.notify_new_follower !== false)
         setPowerZones(data.power_zones || [])
         setHrZones(data.hr_zones || [])
       })
@@ -355,9 +365,103 @@ export default function SettingsPage() {
               </span>
             </span>
           </label>
+          {!me.email_verified && (
+            <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              Email не подтверждён. Проверьте почту — без подтверждения продуктовые уведомления не
+              отправляются.
+            </div>
+          )}
           <button type="submit" className="btn-brand w-full" disabled={busy}>
             {busy && <ButtonSpinner />}
             {busy ? 'Сохранение…' : 'Сохранить'}
+          </button>
+        </form>
+      </section>
+
+      <section className="rounded bg-white p-6 shadow-card">
+        <h2 className="text-base font-bold text-ink">Уведомления</h2>
+        <p className="mt-1 text-sm text-ink-muted">
+          Письма о событиях в сервисе. Подтверждение email и сброс пароля приходят всегда.
+        </p>
+        <form
+          className="mt-5 space-y-3"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            setBusy(true)
+            setError('')
+            setMsg('')
+            try {
+              const data = await meApi.update({
+                email_notifications_enabled: emailNotificationsEnabled,
+                notify_comment: notifyComment,
+                notify_reaction: notifyReaction,
+                notify_follow_request: notifyFollowRequest,
+                notify_new_follower: notifyNewFollower,
+              })
+              setMe(data)
+              setEmailNotificationsEnabled(data.email_notifications_enabled !== false)
+              setNotifyComment(data.notify_comment !== false)
+              setNotifyReaction(data.notify_reaction !== false)
+              setNotifyFollowRequest(data.notify_follow_request !== false)
+              setNotifyNewFollower(data.notify_new_follower !== false)
+              await refreshMe()
+              setMsg('Настройки уведомлений сохранены')
+            } catch (err) {
+              setError(err.message)
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          <label className="flex cursor-pointer items-start gap-3 rounded border border-gray-200 bg-feed px-4 py-3">
+            <input
+              type="checkbox"
+              checked={emailNotificationsEnabled}
+              onChange={(e) => setEmailNotificationsEnabled(e.target.checked)}
+              className="mt-1"
+            />
+            <span>
+              <span className="block text-sm font-semibold text-ink">Все email-уведомления</span>
+              <span className="mt-0.5 block text-xs text-ink-muted">
+                Выключите, чтобы полностью отказаться от продуктовых писем.
+              </span>
+            </span>
+          </label>
+          {[
+            ['notifyComment', notifyComment, setNotifyComment, 'Комментарии к моим тренировкам'],
+            ['notifyReaction', notifyReaction, setNotifyReaction, 'Реакции на мои тренировки'],
+            [
+              'notifyFollowRequest',
+              notifyFollowRequest,
+              setNotifyFollowRequest,
+              'Запросы на подписку',
+            ],
+            [
+              'notifyNewFollower',
+              notifyNewFollower,
+              setNotifyNewFollower,
+              'Новые подписчики и принятые запросы',
+            ],
+          ].map(([key, value, setter, label]) => (
+            <label
+              key={key}
+              className={`flex cursor-pointer items-start gap-3 rounded border border-gray-200 px-4 py-3 ${
+                emailNotificationsEnabled ? 'bg-white' : 'bg-feed opacity-60'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={value}
+                disabled={!emailNotificationsEnabled}
+                onChange={(e) => setter(e.target.checked)}
+                className="mt-1"
+              />
+              <span className="text-sm text-ink">{label}</span>
+            </label>
+          ))}
+          <button type="submit" className="btn-brand w-full" disabled={busy}>
+            {busy && <ButtonSpinner />}
+            {busy ? 'Сохранение…' : 'Сохранить уведомления'}
           </button>
         </form>
       </section>

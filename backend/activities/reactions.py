@@ -56,6 +56,7 @@ def toggle_reaction(activity, profile, emoji):
         raise ValueError('Invalid emoji')
 
     existing = ActivityReaction.objects.filter(activity=activity, profile=profile).first()
+    created_new = False
     if existing and existing.emoji == emoji:
         existing.delete()
     elif existing:
@@ -63,5 +64,17 @@ def toggle_reaction(activity, profile, emoji):
         existing.save(update_fields=['emoji'])
     else:
         ActivityReaction.objects.create(activity=activity, profile=profile, emoji=emoji)
+        created_new = True
+
+    if created_new and activity.profile_id and activity.profile_id != profile.pk:
+        from notifications.tasks import notify_reaction_task
+
+        notify_reaction_task.delay(
+            activity.profile_id,
+            profile.pk,
+            activity.pk,
+            activity.title or '',
+            emoji,
+        )
 
     return reaction_summary_for_activity(activity, profile)

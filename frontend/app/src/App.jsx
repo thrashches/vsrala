@@ -7,16 +7,20 @@ import ActivityEditPage from './pages/ActivityEditPage'
 import ActivityUploadPage from './pages/ActivityUploadPage'
 import FeedPage from './pages/FeedPage'
 import FollowRequestsPage from './pages/FollowRequestsPage'
+import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import LoginPage from './pages/LoginPage'
 import PeopleListPage from './pages/PeopleListPage'
 import PeopleSearchPage from './pages/PeopleSearchPage'
 import ProfilePage from './pages/ProfilePage'
+import RegisterPage from './pages/RegisterPage'
+import ResetPasswordPage from './pages/ResetPasswordPage'
 import RouteDetailPage from './pages/RouteDetailPage'
 import RouteEditPage from './pages/RouteEditPage'
 import RouteFromActivityPage from './pages/RouteFromActivityPage'
 import RouteUploadPage from './pages/RouteUploadPage'
 import RoutesListPage from './pages/RoutesListPage'
 import SettingsPage from './pages/SettingsPage'
+import VerifyEmailPage from './pages/VerifyEmailPage'
 
 const StatsPage = lazy(() => import('./pages/StatsPage'))
 
@@ -26,6 +30,10 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login/" element={<LoginPage />} />
+          <Route path="/register/" element={<RegisterPage />} />
+          <Route path="/verify-email/" element={<VerifyEmailPage />} />
+          <Route path="/forgot-password/" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password/" element={<ResetPasswordPage />} />
           <Route element={<ProtectedRoute />}>
             <Route path="/feed/" element={<FeedPage scope="feed" />} />
             <Route path="/activities/my/" element={<FeedPage scope="mine" />} />

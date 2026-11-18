@@ -1,0 +1,10 @@
+Здравствуйте, {{ admin_name }}!
+
+Новая заявка на регистрацию в VSRALA (после подтверждения email).
+
+Пользователь: {{ user_name }} <{{ user_email }}>
+Откуда узнал: {{ referral_source }}{% if referral_detail %} ({{ referral_detail }}){% endif %}
+О себе: {{ about|default:"—" }}
+
+Открыть в админке:
+{{ admin_url }}

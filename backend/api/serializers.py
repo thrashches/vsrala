@@ -9,7 +9,7 @@ from activities.models import Activity, ActivityReaction, ActivityType
 from activities.parsers import TrackParseError
 from activities.services import create_activity_from_upload
 from profiles.forms import ALLOWED_IMAGE_EXTENSIONS, ALLOWED_IMAGE_TYPES, MAX_PHOTO_SIZE
-from profiles.models import FollowRequest, Profile
+from profiles.models import FollowRequest, Profile, RegistrationApplication
 from profiles.photo_preview import apply_photo_preview, clear_photo_preview
 from profiles.zones import (
     HR_ZONE_NAMES,
@@ -44,8 +44,24 @@ class EmailAuthTokenSerializer(serializers.Serializer):
             password=password,
         )
         if not user:
+            inactive = Profile.objects.filter(email__iexact=email, is_active=False).first()
+            if inactive and inactive.check_password(password):
+                if not inactive.email_verified:
+                    raise serializers.ValidationError(
+                        'Подтвердите email — мы отправили ссылку при регистрации',
+                        code='authorization',
+                    )
+                raise serializers.ValidationError(
+                    'Аккаунт ожидает одобрения администратора закрытого бета-теста',
+                    code='authorization',
+                )
             raise serializers.ValidationError(
                 'Неверный email или пароль',
+                code='authorization',
+            )
+        if not getattr(user, 'email_verified', True):
+            raise serializers.ValidationError(
+                'Подтвердите email, чтобы войти',
                 code='authorization',
             )
         attrs['user'] = user
@@ -59,8 +75,75 @@ class AuthTokenResponseSerializer(serializers.Serializer):
     display_name = serializers.CharField()
 
 
+class RegisterSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, style={'input_type': 'password'})
+    first_name = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    referral_source = serializers.ChoiceField(choices=RegistrationApplication.ReferralSource.choices)
+    referral_detail = serializers.CharField(required=False, allow_blank=True, max_length=255)
+    about = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+
+    def validate_email(self, email):
+        email = Profile.objects.normalize_email(email)
+        if Profile.objects.filter(email__iexact=email).exists():
+            raise serializers.ValidationError('Пользователь с такой почтой уже существует')
+        return email
+
+    def validate_password(self, password):
+        validate_password(password)
+        return password
+
+    def validate(self, attrs):
+        source = attrs.get('referral_source')
+        detail = (attrs.get('referral_detail') or '').strip()
+        attrs['referral_detail'] = detail
+        attrs['about'] = (attrs.get('about') or '').strip()
+        if source == RegistrationApplication.ReferralSource.OTHER and not detail:
+            raise serializers.ValidationError({
+                'referral_detail': 'Укажите, откуда вы узнали о сервисе',
+            })
+        return attrs
+
+    def create(self, validated_data):
+        first_name = (validated_data.get('first_name') or '').strip()
+        user = Profile.objects.create_user(
+            email=validated_data['email'],
+            password=validated_data['password'],
+            first_name=first_name,
+            is_active=False,
+            email_verified=False,
+        )
+        RegistrationApplication.objects.create(
+            user=user,
+            referral_source=validated_data['referral_source'],
+            referral_detail=validated_data.get('referral_detail') or '',
+            about=validated_data.get('about') or '',
+        )
+        return user
+
+
+class VerifyEmailSerializer(serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(write_only=True, style={'input_type': 'password'})
+
+    def validate_new_password(self, password):
+        validate_password(password)
+        return password
+
+
 class StatusSerializer(serializers.Serializer):
     status = serializers.CharField()
+    detail = serializers.CharField(required=False)
 
 
 class ConnectedSerializer(serializers.Serializer):
@@ -354,9 +437,13 @@ class MeSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'email', 'first_name', 'display_name', 'photo', 'photo_url',
             'telegram', 'instagram', 'vk', 'ftp', 'max_heart_rate', 'is_public',
+            'email_verified',
+            'email_notifications_enabled', 'notify_comment', 'notify_reaction',
+            'notify_follow_request', 'notify_new_follower',
             'power_zones', 'hr_zones', 'recalculate_zones',
             'intervals_connected', 'garmin_connected',
         )
+        read_only_fields = ('email_verified',)
         extra_kwargs = {
             'photo': {'write_only': True, 'required': False},
             'email': {'required': False},
@@ -412,12 +499,20 @@ class MeSerializer(serializers.ModelSerializer):
         hr_zones = validated_data.pop('hr_zones', serializers.empty)
         photo = validated_data.pop('photo', serializers.empty)
         photo_changed = photo is not serializers.empty
+        email_changed = (
+            'email' in validated_data
+            and Profile.objects.normalize_email(validated_data['email']).lower()
+            != (instance.email or '').lower()
+        )
 
         old_ftp = instance.ftp
         old_max_hr = instance.max_heart_rate
 
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
+
+        if email_changed:
+            instance.email_verified = False
 
         ftp = instance.ftp
         max_hr = instance.max_heart_rate
@@ -447,6 +542,10 @@ class MeSerializer(serializers.ModelSerializer):
                 apply_photo_preview(instance)
             else:
                 clear_photo_preview(instance)
+        if email_changed:
+            from notifications.tasks import send_verification_email_task
+
+            send_verification_email_task.delay(instance.pk)
         if instance.ftp and instance.ftp != old_ftp:
             from django.utils import timezone as dj_timezone
 

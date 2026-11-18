@@ -47,14 +47,18 @@ export function AuthProvider({ children }) {
     }
   }, [token, refreshMe])
 
-  const login = useCallback(async (email, password) => {
-    const data = await authApi.login(email, password)
-    setToken(data.token)
-    setTokenState(data.token)
+  const acceptToken = useCallback(async (tokenValue) => {
+    setToken(tokenValue)
+    setTokenState(tokenValue)
     setLoading(true)
     await refreshMe()
-    return data
   }, [refreshMe])
+
+  const login = useCallback(async (email, password) => {
+    const data = await authApi.login(email, password)
+    await acceptToken(data.token)
+    return data
+  }, [acceptToken])
 
   const logout = useCallback(async () => {
     try {
@@ -76,11 +80,12 @@ export function AuthProvider({ children }) {
       pendingRequests,
       isAuthenticated: !!token && !!user,
       login,
+      acceptToken,
       logout,
       refreshMe,
       setPendingRequests,
     }),
-    [token, user, loading, pendingRequests, login, logout, refreshMe],
+    [token, user, loading, pendingRequests, login, acceptToken, logout, refreshMe],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

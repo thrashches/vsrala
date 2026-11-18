@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="ru">
+<body style="font-family: sans-serif; line-height: 1.5; color: #111;">
+  <p>Здравствуйте, {{ admin_name }}!</p>
+  <p>Новая заявка на регистрацию в VSRALA (после подтверждения email).</p>
+  <ul>
+    <li><strong>Пользователь:</strong> {{ user_name }} &lt;{{ user_email }}&gt;</li>
+    <li><strong>Откуда узнал:</strong> {{ referral_source }}{% if referral_detail %} ({{ referral_detail }}){% endif %}</li>
+    <li><strong>О себе:</strong> {{ about|default:"—" }}</li>
+  </ul>
+  <p><a href="{{ admin_url }}">Открыть заявку в админке</a></p>
+</body>
+</html>
