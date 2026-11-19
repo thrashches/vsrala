@@ -26,21 +26,21 @@ export default function ActivityCard({ activity, onReactionChange }) {
               {activity.profile.display_name}
             </Link>
           </div>
-          <div className="text-xs text-ink-muted">
-            {formatDateTime(activity.started_at)}
+          <div className="flex flex-wrap items-center gap-x-1 text-xs text-ink-muted">
+            <span>{formatDateTime(activity.started_at)}</span>
             {activity.activity_type?.name ? (
               <>
-                {' · '}
+                <span aria-hidden="true">·</span>
                 <ActivityTypeLabel activityType={activity.activity_type} />
               </>
             ) : null}
             {activity.is_indoor ? (
               <>
-                {' · '}
+                <span aria-hidden="true">·</span>
                 <span className="font-semibold text-ink">Indoor</span>
               </>
             ) : null}
-            {' · '}
+            <span aria-hidden="true">·</span>
             <ActivitySource source={activity.external_source} />
           </div>
         </div>
