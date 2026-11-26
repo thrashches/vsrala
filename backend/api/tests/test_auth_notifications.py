@@ -196,6 +196,64 @@ class RegisterVerifyResetTests(TestCase):
         user.refresh_from_db()
         self.assertFalse(user.email_notifications_enabled)
 
+    def test_register_stores_email_lowercase(self):
+        response = self.client.post('/api/auth/register/', {
+            'email': 'User@Example.COM',
+            'password': 'StrongPass123',
+            'referral_source': 'friends',
+        }, format='json')
+        self.assertEqual(response.status_code, 201)
+        user = Profile.objects.get(email='user@example.com')
+        self.assertEqual(user.email, 'user@example.com')
+
+    def test_register_rejects_duplicate_different_case(self):
+        Profile.objects.create_user(email='taken@example.com', password='StrongPass123')
+        response = self.client.post('/api/auth/register/', {
+            'email': 'Taken@Example.com',
+            'password': 'StrongPass123',
+            'referral_source': 'friends',
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('email', response.data)
+
+    def test_login_accepts_different_case(self):
+        Profile.objects.create_user(
+            email='LoginCase@Example.com',
+            password='StrongPass123',
+            is_active=True,
+            email_verified=True,
+        )
+        response = self.client.post('/api/auth/token/', {
+            'email': 'logincase@example.com',
+            'password': 'StrongPass123',
+        }, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('token', response.data)
+
+    def test_password_reset_accepts_different_case(self):
+        Profile.objects.create_user(
+            email='ResetCase@Example.com', password='OldPass12345',
+        )
+        response = self.client.post('/api/auth/password-reset/', {
+            'email': 'resetcase@example.com',
+        }, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_me_email_change_stores_lowercase(self):
+        user = Profile.objects.create_user(
+            email='old@example.com', password='secret123',
+        )
+        token = Token.objects.create(user=user)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+        response = self.client.patch('/api/me/', {
+            'email': 'NewEmail@Example.COM',
+        }, format='json')
+        self.assertEqual(response.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.email, 'newemail@example.com')
+        self.assertFalse(user.email_verified)
+
 
 @override_settings(
     CELERY_TASK_ALWAYS_EAGER=True,

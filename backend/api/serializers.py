@@ -36,7 +36,8 @@ class EmailAuthTokenSerializer(serializers.Serializer):
     )
 
     def validate(self, attrs):
-        email = attrs.get('email')
+        email = Profile.objects.normalize_email(attrs.get('email'))
+        attrs['email'] = email
         password = attrs.get('password')
         user = authenticate(
             request=self.context.get('request'),

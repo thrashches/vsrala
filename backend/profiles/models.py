@@ -9,6 +9,16 @@ class UserManager(BaseUserManager):
 
     use_in_migrations = True
 
+    @classmethod
+    def normalize_email(cls, email):
+        email = super().normalize_email(email or '')
+        return email.strip().lower()
+
+    def get_by_natural_key(self, username):
+        return self.get(**{
+            self.model.USERNAME_FIELD: self.normalize_email(username),
+        })
+
     def _create_user(self, email, password, **extra_fields):
         """Create and save a User with the given email and password."""
         if not email:
@@ -82,6 +92,11 @@ class Profile(AbstractUser):
     follows = models.ManyToManyField('Profile', through='Follow',
                                      through_fields=('user', 'following'),
                                      verbose_name='подписки')
+
+    def save(self, *args, **kwargs):
+        if self.email:
+            self.email = type(self).objects.normalize_email(self.email)
+        super().save(*args, **kwargs)
 
     @property
     def display_name(self):
