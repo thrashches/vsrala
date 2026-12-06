@@ -85,6 +85,9 @@ cp .env.example .env
 Заполните `.env`:
 
 ```env
+DOCKER_IMAGE_OWNER=<ваш-github-username>
+APP_VERSION=1.0.0
+
 DOMAIN=your-domain.example
 CERTBOT_EMAIL=you@example.com
 ENABLE_SSL=0
@@ -145,10 +148,49 @@ docker compose --profile ssl run --rm --entrypoint certbot certbot delete --cert
 
 ### 5. Обычный перезапуск после обновления кода
 
+Локально / вручную на сервере (сборка на месте):
+
 ```bash
 git pull
 docker compose up -d --build
 ```
+
+На проде после настройки CI достаточно пуша в `master` (см. ниже): сервер только тянет готовые образы из GHCR.
+
+### 6. CI/CD (GitHub Actions)
+
+По пушу в `master` (или вручную через **Actions → Build and deploy → Run workflow**):
+
+1. Считается следующая semver-версия (теги `vX.Y.Z`; если тегов нет — **1.0.0**)
+2. Собираются образы `vsrala-backend` и `vsrala-frontend`, пушатся в GHCR (`:X.Y.Z` и `:latest`)
+3. По SSH на сервере: `git reset --hard origin/master`, обновление `APP_VERSION` в `.env`, `docker compose pull && up -d`
+4. Создаётся git-тег `vX.Y.Z` и GitHub Release
+
+**Секреты репозитория** (Settings → Secrets and variables → Actions):
+
+| Secret | Назначение |
+|--------|------------|
+| `SSH_HOST` | IP или hostname сервера |
+| `SSH_USER` | SSH-пользователь |
+| `SSH_PRIVATE_KEY` | приватный ключ (полный PEM) |
+| `SSH_PORT` | порт SSH (обычно `22`) |
+| `DEPLOY_PATH` | абсолютный путь к клону на сервере |
+
+Секреты приложения (`SECRET_KEY`, БД, SMTP и т.д.) остаются только в серверном `.env`.
+
+На сервере в `.env` один раз задайте `DOCKER_IMAGE_OWNER=<github-username>` (как в `.env.example`). После первого пуша в GHCR сделайте пакеты **Public** (Package settings), иначе сервер не сможет тянуть образы без логина.
+
+**Правила версий** (смотрите subject/тело head-коммита; приоритет major > minor > patch):
+
+| Уровень | Когда |
+|---------|--------|
+| major | `[major]` в subject, или `feat!:` / `fix!:`, или `BREAKING CHANGE:` в теле |
+| minor | `[minor]` или сообщение начинается с `feat:` / `feat(` |
+| patch | всё остальное |
+
+Ручной bump: workflow_dispatch с выбором `patch` / `minor` / `major`.
+
+Локальная разработка по-прежнему: `APP_VERSION=local` (дефолт) и `docker compose up --build`.
 
 ## Запуск для разработки (без полного Docker UI)
 
