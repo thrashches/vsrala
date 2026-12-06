@@ -21,6 +21,11 @@ export function AuthProvider({ children }) {
       const me = await meApi.get()
       setUser(me)
       try {
+        await authApi.ensureSession()
+      } catch {
+        /* media session is best-effort */
+      }
+      try {
         const reqs = await peopleApi.requests()
         const list = Array.isArray(reqs) ? reqs : reqs.results || []
         setPendingRequests(list.length)

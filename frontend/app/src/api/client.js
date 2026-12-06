@@ -45,7 +45,12 @@ export async function api(path, options = {}) {
     payload = JSON.stringify(body)
   }
 
-  const res = await fetch(`/api${path}`, { method, headers, body: payload })
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers,
+    body: payload,
+    credentials: 'same-origin',
+  })
 
   if (res.status === 204) return null
 
@@ -65,5 +70,6 @@ export function apiDownload(path) {
   const token = getToken()
   return fetch(`/api${path}`, {
     headers: token ? { Authorization: `Token ${token}` } : {},
+    credentials: 'same-origin',
   })
 }

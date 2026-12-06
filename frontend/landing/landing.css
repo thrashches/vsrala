@@ -135,6 +135,16 @@ footer p {
   margin: 0;
 }
 
+footer a {
+  color: rgba(255, 255, 255, 0.75);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+footer a:hover {
+  color: #fff;
+}
+
 @media (max-width: 640px) {
   .page {
     background-position: 70% center;

@@ -1,3 +1,4 @@
+from django.contrib.auth import login, logout
 from django.db.models import Count, Q
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
@@ -142,6 +143,10 @@ def _auth_token_payload(user):
     }
 
 
+def _login_session(request, user):
+    login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+
+
 def _user_from_uid(uid: str):
     from django.utils.encoding import force_str
     from django.utils.http import urlsafe_base64_decode
@@ -169,7 +174,22 @@ class ObtainAuthTokenView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data['user']
+        _login_session(request, user)
         return Response(_auth_token_payload(user))
+
+
+class EnsureSessionView(APIView):
+    """Create a Django session from an existing API token (for <img src=/media/...>)."""
+
+    @extend_schema(
+        tags=['auth'],
+        request=None,
+        responses={204: OpenApiResponse(description='Сессия создана')},
+        summary='Создать session cookie по API-токену',
+    )
+    def post(self, request):
+        _login_session(request, request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class RegisterView(APIView):
@@ -320,6 +340,7 @@ class LogoutView(APIView):
     )
     def post(self, request):
         Token.objects.filter(user=request.user).delete()
+        logout(request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

@@ -110,6 +110,14 @@ export default function Navbar() {
                 >
                   Настройки
                 </Link>
+                <Link
+                  to="/changelog/"
+                  className="block px-4 py-2 text-sm font-medium text-ink hover:bg-gray-50"
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                >
+                  Что нового
+                </Link>
                 <button
                   type="button"
                   className="block w-full px-4 py-2 text-left text-sm font-medium text-ink hover:bg-gray-50"

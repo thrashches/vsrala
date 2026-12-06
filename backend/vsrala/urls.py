@@ -2,12 +2,13 @@
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
-from django.conf.urls.static import static
 from drf_spectacular.views import (
     SpectacularAPIView,
     SpectacularRedocView,
     SpectacularSwaggerView,
 )
+
+from vsrala.media_views import ProtectedMediaView
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -23,6 +24,7 @@ urlpatterns = [
         name='api_redoc',
     ),
     path('api/', include('api.urls')),
+    path('media/<path:path>', ProtectedMediaView.as_view(), name='protected_media'),
 ]
 
 # Legacy Django templates UI. Disabled in Docker (nginx serves React SPA).
@@ -31,5 +33,3 @@ if getattr(settings, 'ENABLE_LEGACY_UI', True):
     urlpatterns += [
         path('', include('webinterface.urls', namespace='webinterface')),
     ]
-
-urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

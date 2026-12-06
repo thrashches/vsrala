@@ -1,0 +1,50 @@
+---
+description: Локальный runserver/Vite с БД из Docker Compose
+alwaysApply: true
+---
+
+# Локальная разработка
+
+Для UI и API в разработке запускай **локально** (`venv` + Vite). Postgres и Redis бери из Docker — ту же БД, что у контейнерного бэкенда.
+
+Не делай `docker compose up --build` только чтобы «посмотреть страницу», если пользователь не просил пересборку образов.
+
+## Инфра в Docker
+
+```bash
+docker compose up -d database redis
+```
+
+Порты на хост (чтобы не конфликтовать с другими проектами): Postgres `5433`, Redis `6380`.
+
+## Backend (корневой venv)
+
+В `.env` для Docker остаётся `POSTGRES_HOST=database`. Для локального процесса переопредели хосты:
+
+```bash
+set -a && source .env && set +a
+export POSTGRES_HOST=127.0.0.1
+export POSTGRES_PORT=5433
+export CELERY_BROKER_URL=redis://127.0.0.1:6380/0
+export CELERY_RESULT_BACKEND=redis://127.0.0.1:6380/0
+
+./venv/bin/python backend/manage.py runserver 127.0.0.1:8000
+```
+
+Команды: `./venv/bin/python backend/manage.py …` (или `cd backend && ../venv/bin/python manage.py …`).
+
+Файлы `MEDIA` у контейнерного бэкенда лежат в Docker-томе, а локальный `runserver` читает `backend/media/`. Перед просмотром картинок синхронизируй:
+
+```bash
+docker compose cp backend:/app/media/. backend/media/
+```
+
+## Frontend
+
+```bash
+cd frontend/app && npm run dev   # http://127.0.0.1:5173 — проксирует /api на :8000
+```
+
+## Docker backend
+
+Контейнерный `backend`/`nginx` можно не трогать. Для manage.py внутри контейнера по-прежнему: `docker compose exec backend python manage.py …`.

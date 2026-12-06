@@ -5,6 +5,7 @@ import { AuthProvider } from './hooks/AuthContext'
 import ActivityDetailPage from './pages/ActivityDetailPage'
 import ActivityEditPage from './pages/ActivityEditPage'
 import ActivityUploadPage from './pages/ActivityUploadPage'
+import ChangelogPage from './pages/ChangelogPage'
 import FeedPage from './pages/FeedPage'
 import FollowRequestsPage from './pages/FollowRequestsPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
@@ -34,6 +35,7 @@ export default function App() {
           <Route path="/verify-email/" element={<VerifyEmailPage />} />
           <Route path="/forgot-password/" element={<ForgotPasswordPage />} />
           <Route path="/reset-password/" element={<ResetPasswordPage />} />
+          <Route path="/changelog/" element={<ChangelogPage />} />
           <Route element={<ProtectedRoute />}>
             <Route path="/feed/" element={<FeedPage scope="feed" />} />
             <Route path="/activities/my/" element={<FeedPage scope="mine" />} />

@@ -12,6 +12,7 @@ export const authApi = {
   passwordResetConfirm: (body) =>
     api('/auth/password-reset/confirm/', { method: 'POST', body, auth: false }),
   logout: () => api('/auth/logout/', { method: 'POST' }),
+  ensureSession: () => api('/auth/session/', { method: 'POST' }),
 }
 
 export const activitiesApi = {

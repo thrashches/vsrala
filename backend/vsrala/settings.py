@@ -208,6 +208,15 @@ MEDIA_URL = '/media/'
 
 MEDIA_ROOT = BASE_DIR / 'media'
 
+# When behind nginx, Django only authorizes and returns X-Accel-Redirect;
+# nginx serves the file from an internal location. Keep off for local runserver/Vite.
+MEDIA_X_ACCEL_REDIRECT = os.environ.get('MEDIA_X_ACCEL_REDIRECT', '0').lower() in (
+    '1', 'true', 'yes', 'on',
+)
+MEDIA_X_ACCEL_REDIRECT_PREFIX = os.environ.get(
+    'MEDIA_X_ACCEL_REDIRECT_PREFIX', '/internal_media/',
+)
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/4.0/ref/settings/#default-auto-field
 

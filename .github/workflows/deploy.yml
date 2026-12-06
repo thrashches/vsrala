@@ -77,7 +77,8 @@ jobs:
       - name: Build and push frontend
         uses: docker/build-push-action@v6
         with:
-          context: ./frontend
+          context: .
+          file: frontend/Dockerfile
           push: true
           tags: |
             ${{ env.REGISTRY }}/${{ steps.meta.outputs.owner }}/vsrala-frontend:${{ steps.version.outputs.version }}
@@ -130,5 +131,17 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "${TAG}" -m "Release ${TAG}"
           git push origin "${TAG}"
-          NOTES="$(git log -1 --pretty=%B)"
+          NOTES="$(VERSION="$VERSION" python3 -c '
+          import os, pathlib, re, sys
+          version = os.environ["VERSION"].strip()
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          pattern = rf"(?ms)^## \[({re.escape(version)}|v{re.escape(version)})\][^\n]*\n(.*?)(?=^## \[|\Z)"
+          match = re.search(pattern, text)
+          if match:
+              body = match.group(2).strip()
+              if body:
+                  print(body)
+                  sys.exit(0)
+          sys.exit(1)
+          ')" || NOTES="$(git log -1 --pretty=%B)"
           gh release create "${TAG}" --title "${TAG}" --notes "${NOTES}"

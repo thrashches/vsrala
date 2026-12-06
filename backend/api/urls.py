@@ -17,6 +17,7 @@ urlpatterns = [
         name='api_password_reset_confirm',
     ),
     path('auth/logout/', views.LogoutView.as_view(), name='api_logout'),
+    path('auth/session/', views.EnsureSessionView.as_view(), name='api_auth_session'),
 
     path('activities/', views.ActivityListCreateView.as_view(), name='api_activity_list'),
     path('activity-types/', views.ActivityTypeListView.as_view(), name='api_activity_types'),
