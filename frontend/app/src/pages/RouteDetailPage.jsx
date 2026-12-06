@@ -9,6 +9,7 @@ import {
 } from '../components/skeletons'
 import TrackMap, { SURFACE_COLORS } from '../components/TrackMap'
 import { formatDate } from '../lib/format'
+import PageContainer from '../components/PageContainer'
 
 const VISIBILITY_LABELS = {
   private: 'Только я',
@@ -115,7 +116,7 @@ export default function RouteDetailPage() {
     route.visibility_label || VISIBILITY_LABELS[route.visibility] || route.visibility
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6">
+    <PageContainer className="py-6">
       <div className="overflow-hidden rounded bg-white shadow-card">
         <div className="border-b border-gray-100 px-5 py-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -227,6 +228,6 @@ export default function RouteDetailPage() {
           </div>
         )}
       </div>
-    </div>
+    </PageContainer>
   )
 }

@@ -9,6 +9,7 @@ import Reactions from '../components/Reactions'
 import { ActivityDetailSkeleton, ButtonSpinner } from '../components/skeletons'
 import TrackMap from '../components/TrackMap'
 import { formatDateTime, formatPace, parseDurationSec, usesPace } from '../lib/format'
+import PageContainer from '../components/PageContainer'
 
 const TABS = [
   { id: 'stats', label: 'Статистика' },
@@ -290,9 +291,9 @@ export default function ActivityDetailPage() {
   if (loading) return <ActivityDetailSkeleton />
   if (error && !activity) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-6">
+      <PageContainer className="py-6">
         <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
-      </div>
+      </PageContainer>
     )
   }
   if (!activity) return null
@@ -311,7 +312,7 @@ export default function ActivityDetailPage() {
   const bestPace = paceMode ? formatPace(activity.max_speed) : null
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6">
+    <PageContainer className="py-6">
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
@@ -708,6 +709,6 @@ export default function ActivityDetailPage() {
           </form>
         </div>
       </div>
-    </div>
+    </PageContainer>
   )
 }

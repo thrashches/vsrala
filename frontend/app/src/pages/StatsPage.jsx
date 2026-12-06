@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { statsApi } from '../api/endpoints'
 import MetricHistoryChart from '../components/MetricHistoryChart'
 import { ProfileSkeleton } from '../components/skeletons'
+import PageContainer from '../components/PageContainer'
 
 function StatCard({ label, value, hint }) {
   return (
@@ -54,7 +55,7 @@ export default function StatsPage() {
   if (loading && !data) return <ProfileSkeleton />
 
   if (error && !data) {
-    return <div className="mx-auto max-w-5xl px-4 py-6 text-sm text-red-700">{error}</div>
+    return <PageContainer variant="stats" className="py-6 text-sm text-red-700">{error}</PageContainer>
   }
 
   const totals = data?.totals || {}
@@ -63,10 +64,9 @@ export default function StatsPage() {
   const years = data?.years || []
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-ink">Статистика</h1>
-        {years.length > 0 && (
+    <PageContainer variant="stats" className="py-6">
+      {years.length > 0 && (
+        <div className="mb-6 flex flex-wrap items-center justify-end gap-3">
           <label className="flex items-center gap-2 text-sm text-ink">
             <span className="text-ink-muted">Год</span>
             <select
@@ -81,8 +81,8 @@ export default function StatsPage() {
               ))}
             </select>
           </label>
-        )}
-      </div>
+        </div>
+      )}
 
       {error && <p className="mb-4 text-sm text-red-700">{error}</p>}
 
@@ -168,6 +168,6 @@ export default function StatsPage() {
           История подтягивается из Garmin и Intervals.icu при синхронизации. Ручное редактирование — позже.
         </p>
       </section>
-    </div>
+    </PageContainer>
   )
 }

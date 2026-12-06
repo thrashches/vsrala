@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { routesApi } from '../api/endpoints'
 import { ButtonSpinner, FormCardSkeleton } from '../components/skeletons'
+import PageContainer from '../components/PageContainer'
 
 export default function RouteEditPage() {
   const { id } = useParams()
@@ -41,9 +42,9 @@ export default function RouteEditPage() {
   if (loading) return <FormCardSkeleton fields={3} />
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-10">
-      <h1 className="text-xl font-bold text-ink">Редактировать маршрут</h1>
-      <form onSubmit={onSubmit} className="mt-6 space-y-4 rounded bg-white p-6 shadow-card">
+    <PageContainer className="py-10">
+      <div className="max-w-lg">
+      <form onSubmit={onSubmit} className="space-y-4 rounded bg-white p-6 shadow-card">
         {error && (
           <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
@@ -99,5 +100,6 @@ export default function RouteEditPage() {
         </div>
       </form>
     </div>
+    </PageContainer>
   )
 }

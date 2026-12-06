@@ -24,6 +24,7 @@ from activities.comments import (
 from activities.leaderboard import VALID_METRICS, VALID_WEEKS, weekly_leaders
 from activities.models import Activity, ActivityComment, ActivityType
 from activities.reactions import reaction_summary_for_activities, toggle_reaction
+from activities.calendar_stats import build_calendar
 from activities.user_stats import build_user_stats, metric_series_for_year
 from activities.year_stats import build_year_stats
 from activities.zone_distribution import compute_zone_distribution, stream_has_data
@@ -824,6 +825,30 @@ class MeStatsView(APIView):
             'by_type': stats['by_type'],
             'metrics': metrics,
         })
+
+
+class MeCalendarView(APIView):
+    @extend_schema(
+        tags=['me'],
+        parameters=[
+            OpenApiParameter('year', OpenApiTypes.INT, required=False),
+        ],
+        responses={200: OpenApiTypes.OBJECT},
+        summary='Календарь тренировок текущего пользователя',
+    )
+    def get(self, request):
+        year_raw = (request.query_params.get('year') or '').strip()
+        year = None
+        if year_raw:
+            try:
+                year = int(year_raw)
+            except ValueError as exc:
+                raise ValidationError('Invalid year') from exc
+            if year < 1970 or year > 2100:
+                raise ValidationError('Invalid year')
+
+        qs = Activity.objects.filter(profile=request.user)
+        return Response(build_calendar(qs, year=year))
 
 
 class MePasswordView(APIView):

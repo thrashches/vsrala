@@ -215,3 +215,145 @@ def sync_all_metric_history() -> dict:
         garmin_n += 1
 
     return {'ok': True, 'intervals': intervals_n, 'garmin': garmin_n}
+
+
+@shared_task(
+    bind=True,
+    max_retries=1,
+    default_retry_delay=180,
+    soft_time_limit=_SYNC_SOFT_TIME_LIMIT,
+    time_limit=_SYNC_TIME_LIMIT,
+)
+def gentle_year_sync_step(
+    self,
+    jobs: list,
+    index: int = 0,
+    *,
+    import_limit: int = 3,
+    delay: int = 60,
+    skip_enrichment: bool = True,
+    year: int | None = None,
+    chunk_days: int = 14,
+) -> dict:
+    """
+    Process one gentle YTD backfill step, then chain the next with countdown.
+    Does not mutate regular sync cursors (last_synced_at / initial_sync_done).
+    """
+    from .backfill_year import run_job_step
+
+    if not jobs or index < 0 or index >= len(jobs):
+        return {'ok': True, 'done': True, 'index': index, 'jobs': len(jobs or [])}
+
+    job = dict(jobs[index])
+    try:
+        result = run_job_step(
+            job,
+            year=year,
+            import_limit=import_limit,
+            chunk_days=chunk_days,
+            skip_enrichment=skip_enrichment,
+        )
+    except SoftTimeLimitExceeded as exc:
+        logger.warning('Gentle year sync soft time limit at job %s index %s', job, index)
+        gentle_year_sync_step.apply_async(
+            args=[jobs, index],
+            kwargs={
+                'import_limit': import_limit,
+                'delay': delay,
+                'skip_enrichment': skip_enrichment,
+                'year': year,
+                'chunk_days': chunk_days,
+            },
+            countdown=max(int(delay), 30),
+        )
+        return {'ok': False, 'error': str(exc), 'index': index, 'requeued': True}
+    except (IntervalsApiError, GarminApiError) as exc:
+        logger.warning('Gentle year sync API error for %s: %s', job, exc)
+        try:
+            raise self.retry(exc=exc)
+        except self.MaxRetriesExceededError:
+            # Skip this job and continue the chain.
+            next_index = index + 1
+            if next_index < len(jobs):
+                gentle_year_sync_step.apply_async(
+                    args=[jobs, next_index],
+                    kwargs={
+                        'import_limit': import_limit,
+                        'delay': delay,
+                        'skip_enrichment': skip_enrichment,
+                        'year': year,
+                        'chunk_days': chunk_days,
+                    },
+                    countdown=max(int(delay), 30),
+                )
+            return {'ok': False, 'error': str(exc), 'index': index, 'skipped': True}
+
+    next_job = result.get('next_job')
+    next_jobs = list(jobs)
+    if next_job is not None:
+        next_jobs[index] = next_job
+        next_index = index
+    else:
+        next_index = index + 1
+
+    if next_index < len(next_jobs):
+        gentle_year_sync_step.apply_async(
+            args=[next_jobs, next_index],
+            kwargs={
+                'import_limit': import_limit,
+                'delay': delay,
+                'skip_enrichment': skip_enrichment,
+                'year': year,
+                'chunk_days': chunk_days,
+            },
+            countdown=max(int(delay), 0),
+        )
+        return {
+            'ok': True,
+            'created': result.get('created', 0),
+            'imported': result.get('imported', 0),
+            'index': index,
+            'next_index': next_index,
+            'done': False,
+        }
+
+    return {
+        'ok': True,
+        'created': result.get('created', 0),
+        'imported': result.get('imported', 0),
+        'index': index,
+        'done': True,
+    }
+
+
+def enqueue_gentle_year_sync_for_profiles(
+    profile_ids: list[int],
+    *,
+    import_limit: int = 3,
+    delay: int = 60,
+    skip_enrichment: bool = True,
+    year: int | None = None,
+    chunk_days: int = 14,
+) -> dict:
+    """Build job chain for selected profiles and enqueue the first gentle step."""
+    from .backfill_year import jobs_for_profiles
+
+    jobs = jobs_for_profiles(profile_ids, year=year)
+    if not jobs:
+        return {'ok': True, 'enqueued': False, 'jobs': 0, 'profiles': len(profile_ids)}
+
+    gentle_year_sync_step.delay(
+        jobs,
+        0,
+        import_limit=import_limit,
+        delay=delay,
+        skip_enrichment=skip_enrichment,
+        year=year,
+        chunk_days=chunk_days,
+    )
+    return {
+        'ok': True,
+        'enqueued': True,
+        'jobs': len(jobs),
+        'profiles': len(profile_ids),
+    }

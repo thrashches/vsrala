@@ -208,6 +208,8 @@ def import_remote_activity(
     connection: IntervalsConnection,
     client: IntervalsClient,
     remote: dict,
+    *,
+    skip_enrichment: bool = False,
 ) -> Optional[Activity]:
     activity_id = str(remote.get('id') or '')
     if not activity_id:
@@ -283,7 +285,10 @@ def import_remote_activity(
             prefer_incoming=prefer_incoming,
         )
         existing._was_created = False  # type: ignore[attr-defined]
-        if prefer_incoming or field_values.get('track_points') or field_values.get('streams'):
+        if (
+            not skip_enrichment
+            and (prefer_incoming or field_values.get('track_points') or field_values.get('streams'))
+        ):
             enqueue_activity_enrichment(existing.pk)
         return existing
 
@@ -306,7 +311,8 @@ def import_remote_activity(
         logger.info('Intervals sync: duplicate %s skipped', activity_id)
         return None
 
-    enqueue_activity_enrichment(activity.pk)
+    if not skip_enrichment:
+        enqueue_activity_enrichment(activity.pk)
     activity._was_created = True  # type: ignore[attr-defined]
     return activity
 

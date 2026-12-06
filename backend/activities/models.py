@@ -32,6 +32,12 @@ class Activity(models.Model):
         verbose_name = 'тренировка'
         verbose_name_plural = 'тренировки'
         ordering = ['-started_at']
+        indexes = [
+            models.Index(
+                fields=['profile', 'started_at'],
+                name='activity_profile_started_idx',
+            ),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=['profile', 'external_source', 'external_id'],

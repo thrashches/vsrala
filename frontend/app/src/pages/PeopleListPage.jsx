@@ -5,6 +5,7 @@ import Avatar from '../components/Avatar'
 import PeopleSectionNav from '../components/PeopleSectionNav'
 import { ButtonSpinner, PeopleRowSkeleton } from '../components/skeletons'
 import { useAuth } from '../hooks/AuthContext'
+import PageContainer from '../components/PageContainer'
 
 export default function PeopleListPage({ mode }) {
   const { id: routeId } = useParams()
@@ -28,8 +29,6 @@ export default function PeopleListPage({ mode }) {
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false))
   }, [id, mode])
-
-  const title = mode === 'followers' ? 'Подписчики' : 'Подписки'
 
   async function unfollow(personId) {
     setBusyId(personId)
@@ -58,8 +57,8 @@ export default function PeopleListPage({ mode }) {
   }
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-10">
-      <h1 className="text-xl font-bold text-ink">{title}</h1>
+    <PageContainer className="py-10">
+      <div className="max-w-lg">
       {showSectionNav && <PeopleSectionNav />}
       {error && (
         <div className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -67,17 +66,17 @@ export default function PeopleListPage({ mode }) {
         </div>
       )}
       {loading && (
-        <ul className="mt-6 space-y-3">
+        <ul className={`${showSectionNav ? 'mt-6' : 'mt-0'} space-y-3`}>
           <PeopleRowSkeleton withButton={isOwn} />
           <PeopleRowSkeleton withButton={isOwn} />
           <PeopleRowSkeleton withButton={isOwn} />
         </ul>
       )}
       {!loading && !items.length && !error && (
-        <p className="mt-6 text-sm text-ink-muted">Список пуст</p>
+        <p className={`${showSectionNav ? 'mt-6' : 'mt-0'} text-sm text-ink-muted`}>Список пуст</p>
       )}
       {!loading && (
-        <ul className="mt-6 space-y-3">
+        <ul className={`${showSectionNav ? 'mt-6' : 'mt-0'} space-y-3`}>
           {items.map((p) => (
             <li key={p.id} className="flex items-center gap-3 rounded bg-white p-4 shadow-card">
               <Link to={`/people/${p.id}/`}>
@@ -113,5 +112,6 @@ export default function PeopleListPage({ mode }) {
         </ul>
       )}
     </div>
+    </PageContainer>
   )
 }

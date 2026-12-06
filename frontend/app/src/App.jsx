@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import PageContainer from './components/PageContainer'
 import ProtectedRoute from './components/ProtectedRoute'
 import { AuthProvider } from './hooks/AuthContext'
 import ActivityDetailPage from './pages/ActivityDetailPage'
@@ -24,6 +25,8 @@ import SettingsPage from './pages/SettingsPage'
 import VerifyEmailPage from './pages/VerifyEmailPage'
 
 const StatsPage = lazy(() => import('./pages/StatsPage'))
+const CalendarPage = lazy(() => import('./pages/CalendarPage'))
+const CalendarMonthPage = lazy(() => import('./pages/CalendarMonthPage'))
 
 export default function App() {
   return (
@@ -55,9 +58,43 @@ export default function App() {
             <Route path="/routes/:id/" element={<RouteDetailPage />} />
             <Route path="/routes/:id/edit/" element={<RouteEditPage />} />
             <Route
+              path="/calendar/"
+              element={
+                <Suspense
+                  fallback={
+                    <PageContainer variant="calendar" className="py-6 text-sm text-ink-muted">
+                      Загрузка…
+                    </PageContainer>
+                  }
+                >
+                  <CalendarPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/calendar/:year/:month/"
+              element={
+                <Suspense
+                  fallback={
+                    <PageContainer variant="calendar" className="py-6 text-sm text-ink-muted">
+                      Загрузка…
+                    </PageContainer>
+                  }
+                >
+                  <CalendarMonthPage />
+                </Suspense>
+              }
+            />
+            <Route
               path="/stats/"
               element={
-                <Suspense fallback={<div className="mx-auto max-w-5xl px-4 py-6 text-sm text-ink-muted">Загрузка…</div>}>
+                <Suspense
+                  fallback={
+                    <PageContainer variant="stats" className="py-6 text-sm text-ink-muted">
+                      Загрузка…
+                    </PageContainer>
+                  }
+                >
                   <StatsPage />
                 </Suspense>
               }

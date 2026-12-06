@@ -4,6 +4,7 @@ import { peopleApi } from '../api/endpoints'
 import ActivityCard from '../components/ActivityCard'
 import Avatar from '../components/Avatar'
 import { ButtonSpinner, ProfileSkeleton } from '../components/skeletons'
+import PageContainer from '../components/PageContainer'
 
 export default function ProfilePage() {
   const { id } = useParams()
@@ -37,7 +38,7 @@ export default function ProfilePage() {
 
   if (error && !profile) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-6 text-sm text-red-700">{error}</div>
+      <PageContainer className="py-6 text-sm text-red-700">{error}</PageContainer>
     )
   }
   if (!profile) return <ProfileSkeleton />
@@ -49,7 +50,8 @@ export default function ProfilePage() {
       : 'Подписаться'
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6">
+    <PageContainer className="py-6">
+      <div className="max-w-3xl">
       <div className="rounded bg-white p-6 shadow-card">
         <div className="flex items-start gap-4">
           <Avatar person={profile} className="h-20 w-20 text-xl" />
@@ -117,5 +119,6 @@ export default function ProfilePage() {
         )}
       </div>
     </div>
+    </PageContainer>
   )
 }

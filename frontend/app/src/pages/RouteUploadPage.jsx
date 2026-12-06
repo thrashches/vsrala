@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { routesApi } from '../api/endpoints'
 import { ButtonSpinner } from '../components/skeletons'
+import PageContainer from '../components/PageContainer'
 
 export default function RouteUploadPage() {
   const navigate = useNavigate()
@@ -36,9 +37,9 @@ export default function RouteUploadPage() {
   }
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-10">
-      <h1 className="text-xl font-bold text-ink">Загрузить маршрут</h1>
-      <form onSubmit={onSubmit} className="mt-6 space-y-4 rounded bg-white p-6 shadow-card">
+    <PageContainer className="py-10">
+      <div className="max-w-lg">
+      <form onSubmit={onSubmit} className="space-y-4 rounded bg-white p-6 shadow-card">
         {error && (
           <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
@@ -96,5 +97,6 @@ export default function RouteUploadPage() {
         </button>
       </form>
     </div>
+    </PageContainer>
   )
 }

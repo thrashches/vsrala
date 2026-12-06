@@ -4,6 +4,7 @@ import { meApi } from '../api/endpoints'
 import { useAuth } from '../hooks/AuthContext'
 import Avatar from '../components/Avatar'
 import { ButtonSpinner, SettingsSkeleton } from '../components/skeletons'
+import PageContainer from '../components/PageContainer'
 
 const zoneInputClass = 'w-20 rounded border border-gray-300 px-2 py-1 text-sm'
 
@@ -255,11 +256,9 @@ export default function SettingsPage() {
   if (!me) return <SettingsSkeleton />
 
   return (
-    <div className="mx-auto max-w-lg space-y-6 px-4 py-10">
-      <div>
-        <h1 className="text-xl font-bold text-ink">Настройки</h1>
-        <p className="mt-1 text-sm text-ink-muted">Профиль, приватность и безопасность аккаунта.</p>
-      </div>
+    <PageContainer className="py-10">
+      <div className="max-w-lg space-y-6">
+      <p className="text-sm text-ink-muted">Профиль, приватность и безопасность аккаунта.</p>
       {msg && (
         <div className="rounded border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{msg}</div>
       )}
@@ -629,5 +628,6 @@ export default function SettingsPage() {
         </form>
       </section>
     </div>
+    </PageContainer>
   )
 }

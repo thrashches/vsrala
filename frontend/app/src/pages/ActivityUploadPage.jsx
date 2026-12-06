@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { activitiesApi, activityTypesApi } from '../api/endpoints'
 import { ButtonSpinner } from '../components/skeletons'
+import PageContainer from '../components/PageContainer'
 
 export default function ActivityUploadPage() {
   const navigate = useNavigate()
@@ -44,9 +45,9 @@ export default function ActivityUploadPage() {
   }
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-10">
-      <h1 className="text-xl font-bold text-ink">Загрузить тренировку</h1>
-      <p className="mt-1 text-sm text-ink-muted">Файл GPX или FIT, до 50 МБ.</p>
+    <PageContainer className="py-10">
+      <div className="max-w-lg">
+      <p className="text-sm text-ink-muted">Файл GPX или FIT, до 50 МБ.</p>
       <form onSubmit={onSubmit} className="mt-6 space-y-4 rounded bg-white p-6 shadow-card">
         {error && (
           <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -113,5 +114,6 @@ export default function ActivityUploadPage() {
         </button>
       </form>
     </div>
+    </PageContainer>
   )
 }

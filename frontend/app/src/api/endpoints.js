@@ -68,6 +68,13 @@ export const statsApi = {
   },
 }
 
+export const calendarApi = {
+  me: (params = {}) => {
+    const q = new URLSearchParams(params).toString()
+    return api(`/me/calendar/${q ? `?${q}` : ''}`)
+  },
+}
+
 export const meApi = {
   get: () => api('/me/'),
   update: (bodyOrForm) => {

@@ -50,7 +50,10 @@ class ProfileAdmin(UserAdmin):
     inlines = [
         FollowsInline,
     ]
-    actions = ['enqueue_photo_preview_generation']
+    actions = [
+        'enqueue_photo_preview_generation',
+        'enqueue_gentle_year_sync',
+    ]
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
@@ -70,6 +73,34 @@ class ProfileAdmin(UserAdmin):
         self.message_user(
             request,
             f'Запущена фоновая генерация превью аватара для {len(profile_ids)} профил(ей).',
+            messages.SUCCESS,
+        )
+
+    @admin.action(description='Щадящая синхронизация тренировок с начала года')
+    def enqueue_gentle_year_sync(self, request, queryset):
+        from integrations.tasks import enqueue_gentle_year_sync_for_profiles
+
+        profile_ids = list(queryset.values_list('pk', flat=True))
+        if not profile_ids:
+            self.message_user(request, 'Не выбран ни один профиль.', messages.WARNING)
+            return
+
+        result = enqueue_gentle_year_sync_for_profiles(profile_ids)
+        if not result.get('enqueued'):
+            self.message_user(
+                request,
+                'У выбранных пользователей нет активных подключений Garmin/Intervals.',
+                messages.WARNING,
+            )
+            return
+
+        self.message_user(
+            request,
+            (
+                f'В очередь поставлена щадящая синхронизация с начала года: '
+                f'{result["jobs"]} источников для {result["profiles"]} профил(ей). '
+                f'По 3 файла за шаг, с паузами; карты/погода не генерируются сразу.'
+            ),
             messages.SUCCESS,
         )
 

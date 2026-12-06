@@ -12,7 +12,7 @@ export default function PeopleSectionNav() {
   const { pendingRequests } = useAuth()
 
   return (
-    <div className="mt-4 flex flex-wrap gap-1">
+    <div className="flex flex-wrap gap-1">
       {TABS.map((tab) => (
         <NavLink
           key={tab.to}

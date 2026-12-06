@@ -1,6 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/AuthContext'
-import Navbar from './Navbar'
+import AppShell from './AppShell'
 import { AppShellSkeleton } from './skeletons'
 
 export default function ProtectedRoute() {
@@ -16,11 +16,10 @@ export default function ProtectedRoute() {
   }
 
   return (
-    <>
-      <Navbar />
+    <AppShell>
       <main>
         <Outlet />
       </main>
-    </>
+    </AppShell>
   )
 }

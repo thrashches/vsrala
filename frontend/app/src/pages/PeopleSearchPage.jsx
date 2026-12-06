@@ -4,6 +4,7 @@ import { peopleApi } from '../api/endpoints'
 import Avatar from '../components/Avatar'
 import PeopleSectionNav from '../components/PeopleSectionNav'
 import { ButtonSpinner, PeopleRowSkeleton } from '../components/skeletons'
+import PageContainer from '../components/PageContainer'
 
 export default function PeopleSearchPage() {
   const [q, setQ] = useState('')
@@ -54,8 +55,8 @@ export default function PeopleSearchPage() {
   }
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-10">
-      <h1 className="text-xl font-bold text-ink">Люди</h1>
+    <PageContainer className="py-10">
+      <div className="max-w-lg">
       <PeopleSectionNav />
       <input
         className="field-input mt-4"
@@ -104,5 +105,6 @@ export default function PeopleSearchPage() {
         </ul>
       )}
     </div>
+    </PageContainer>
   )
 }

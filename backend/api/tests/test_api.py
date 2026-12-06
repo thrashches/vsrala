@@ -262,6 +262,57 @@ class ApiPeopleMeTests(TestCase):
         response = self.client.get('/api/me/stats/')
         self.assertEqual(response.status_code, 401)
 
+    def test_me_calendar(self):
+        cycling, _ = ActivityType.objects.get_or_create(
+            slug='road_cycling',
+            defaults={'name': 'Шоссейный велосипед', 'sort_order': 10},
+        )
+        year = dj_timezone.localdate().year
+        Activity.objects.create(
+            profile=self.user,
+            title='Ride',
+            activity_type=cycling,
+            started_at=datetime(year, 3, 10, 10, 0, tzinfo=timezone.utc),
+            distance=Decimal('40'),
+            duration=timedelta(hours=1, minutes=30),
+            elevation_gain=Decimal('300'),
+        )
+        Activity.objects.create(
+            profile=self.user,
+            title='Ride 2',
+            activity_type=cycling,
+            started_at=datetime(year, 3, 10, 15, 0, tzinfo=timezone.utc),
+            distance=Decimal('10'),
+            duration=timedelta(minutes=30),
+            elevation_gain=Decimal('50'),
+        )
+
+        response = self.client.get('/api/me/calendar/', {'year': year})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['year'], year)
+        self.assertIn(year, response.data['years'])
+        self.assertEqual(response.data['totals']['count'], 2)
+        self.assertEqual(len(response.data['months']), 12)
+        march = response.data['months'][2]
+        self.assertEqual(march['month'], 3)
+        day_key = f'{year}-03-10'
+        self.assertIn(day_key, march['days'])
+        self.assertEqual(len(march['days'][day_key]), 2)
+        self.assertTrue(response.data['weeks'])
+
+    def test_me_calendar_empty_year(self):
+        year = dj_timezone.localdate().year
+        response = self.client.get('/api/me/calendar/', {'year': year})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['year'], year)
+        self.assertEqual(response.data['totals']['count'], 0)
+        self.assertEqual(len(response.data['months']), 12)
+
+    def test_me_calendar_requires_auth(self):
+        self.client.credentials()
+        response = self.client.get('/api/me/calendar/')
+        self.assertEqual(response.status_code, 401)
+
 
 class ApiRoutesLeadersTests(TestCase):
     def setUp(self):

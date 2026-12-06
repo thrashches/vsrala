@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { routesApi } from '../api/endpoints'
 import { RouteTileSkeleton } from '../components/skeletons'
+import PageContainer from '../components/PageContainer'
 
 const TABS = [
   { id: 'mine', label: 'Мои' },
@@ -25,9 +26,8 @@ export default function RoutesListPage() {
   }, [scope])
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-xl font-bold text-ink">Маршруты</h1>
+    <PageContainer className="py-6">
+      <div className="flex items-center justify-end gap-4">
         <Link to="/routes/upload/" className="btn-brand">
           Загрузить
         </Link>
@@ -86,6 +86,6 @@ export default function RoutesListPage() {
       {!loading && !routes.length && (
         <p className="mt-6 text-sm text-ink-muted">Маршрутов пока нет</p>
       )}
-    </div>
+    </PageContainer>
   )
 }

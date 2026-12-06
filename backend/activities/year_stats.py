@@ -51,8 +51,10 @@ def _format_elevation_value(meters) -> str:
 def available_years(qs, today: Optional[Union[date_cls, datetime]] = None) -> list[int]:
     """Distinct activity years (project TZ), newest first; always includes current year."""
     current = _today(today).year
+    # Clear model Meta.ordering so DISTINCT does not pull started_at into the SELECT.
     years = set(
-        qs.annotate(y=ExtractYear('started_at', tzinfo=_tz()))
+        qs.order_by()
+        .annotate(y=ExtractYear('started_at', tzinfo=_tz()))
         .values_list('y', flat=True)
         .distinct()
     )

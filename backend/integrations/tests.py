@@ -282,8 +282,11 @@ class IntervalsConnectionAdminTest(TestCase):
         self.client = Client()
         self.client.login(email='admin-intervals@example.com', password='testpass123')
 
-    @patch('integrations.admin.sync_connection.delay')
-    def test_admin_action_enqueues_initial_sync(self, mock_delay):
+    @patch('integrations.admin.enqueue_gentle_year_sync_for_profiles')
+    def test_admin_action_enqueues_gentle_year_sync(self, mock_enqueue):
+        mock_enqueue.return_value = {
+            'ok': True, 'enqueued': True, 'jobs': 1, 'profiles': 1,
+        }
         inactive = IntervalsConnection.objects.create(
             profile=Profile.objects.create_user(email='inactive@example.com', password='x'),
             api_key='k',
@@ -291,11 +294,11 @@ class IntervalsConnectionAdminTest(TestCase):
         )
         url = reverse('admin:integrations_intervalsconnection_changelist')
         response = self.client.post(url, {
-            'action': 'enqueue_initial_sync',
+            'action': 'enqueue_gentle_year_sync',
             '_selected_action': [str(self.connection.pk), str(inactive.pk)],
         })
         self.assertEqual(response.status_code, 302)
-        mock_delay.assert_called_once_with(self.connection.pk, initial=True)
+        mock_enqueue.assert_called_once_with([self.connection.profile_id])
 
 
 @override_settings(CELERY_TASK_ALWAYS_EAGER=True)

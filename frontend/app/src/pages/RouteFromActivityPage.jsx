@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { activitiesApi, routesApi } from '../api/endpoints'
 import { ButtonSpinner, FormCardSkeleton } from '../components/skeletons'
 import TrackMap from '../components/TrackMap'
+import PageContainer from '../components/PageContainer'
 
 export default function RouteFromActivityPage() {
   const { activityId } = useParams()
@@ -54,15 +55,14 @@ export default function RouteFromActivityPage() {
   if (!activity && !error) return <FormCardSkeleton fields={4} wide />
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6">
-      <h1 className="text-xl font-bold text-ink">Сохранить как маршрут</h1>
+    <PageContainer className="py-6">
       {error && (
-        <div className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
         </div>
       )}
       {activity?.track_points?.length > 0 && (
-        <div className="mt-4 overflow-hidden rounded bg-white shadow-card">
+        <div className="overflow-hidden rounded bg-white shadow-card">
           <TrackMap
             points={activity.track_points}
             highlightRange={highlight}
@@ -139,6 +139,6 @@ export default function RouteFromActivityPage() {
           {busy ? 'Сохранение…' : 'Создать маршрут'}
         </button>
       </form>
-    </div>
+    </PageContainer>
   )
 }

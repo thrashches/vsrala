@@ -3,6 +3,7 @@ import { activitiesApi } from '../api/endpoints'
 import ActivityCard from '../components/ActivityCard'
 import { ActivityCardSkeleton } from '../components/skeletons'
 import WeeklyLeaders from '../components/WeeklyLeaders'
+import PageContainer from '../components/PageContainer'
 
 export default function FeedPage({ scope = 'feed' }) {
   const [page, setPage] = useState(1)
@@ -45,13 +46,9 @@ export default function FeedPage({ scope = 'feed' }) {
 
   const activities = data?.results || []
   const totalPages = data?.count ? Math.ceil(data.count / (data.page_size || 50)) : 1
-  const title = scope === 'mine' ? 'Мои тренировки' : 'Лента активности'
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
-      <div className="mb-4 sm:hidden">
-        <h1 className="text-lg font-bold text-ink">{title}</h1>
-      </div>
+    <PageContainer variant="wide" className="py-6">
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1 lg:max-w-2xl">
           {error && (
@@ -115,6 +112,6 @@ export default function FeedPage({ scope = 'feed' }) {
           </div>
         )}
       </div>
-    </div>
+    </PageContainer>
   )
 }
