@@ -29,6 +29,13 @@ class IntervalsSyntaxTests(SimpleTestCase):
         again = parse_and_estimate(roundtrip, ftp=250)
         self.assertEqual(again['duration_seconds'], 2280)
 
+    def test_hr_percent_is_not_power(self):
+        result = parse_and_estimate('- 5m 80% HR', ftp=250)
+        target = result['workout_doc']['sections'][0]['steps'][0]['target']
+        self.assertEqual(target['type'], 'percent')
+        self.assertEqual(target['kind'], 'hr')
+        self.assertEqual(target['from'], 80)
+
     def test_zone_step(self):
         result = parse_and_estimate('- 1h Z2', ftp=250)
         self.assertEqual(result['duration_seconds'], 3600)

@@ -1,4 +1,4 @@
-import { api, apiDownload } from './client'
+import { api, apiDownload, apiDownloadPost } from './client'
 
 export const authApi = {
   login: (email, password) =>
@@ -128,6 +128,7 @@ export const workoutsApi = {
   update: (id, body) => api(`/workouts/${id}/`, { method: 'PATCH', body }),
   remove: (id) => api(`/workouts/${id}/`, { method: 'DELETE' }),
   parse: (description) => api('/workouts/parse/', { method: 'POST', body: { description } }),
+  download: (body) => apiDownloadPost('/workouts/download/', body),
   suggest: (name = '') => {
     const q = new URLSearchParams({ name: name || '' }).toString()
     return api(`/workouts/suggest/?${q}`)

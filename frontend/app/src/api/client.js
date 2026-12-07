@@ -73,3 +73,15 @@ export function apiDownload(path) {
     credentials: 'same-origin',
   })
 }
+
+export function apiDownloadPost(path, body) {
+  const token = getToken()
+  const headers = { 'Content-Type': 'application/json' }
+  if (token) headers.Authorization = `Token ${token}`
+  return fetch(`/api${path}`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+    credentials: 'same-origin',
+  })
+}

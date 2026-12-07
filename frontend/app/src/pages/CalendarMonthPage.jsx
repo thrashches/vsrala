@@ -177,7 +177,12 @@ export default function CalendarMonthPage() {
         <MonthDayChart days={daySeries} />
       </section>
 
-      <MonthCalendarGrid year={year} month={month} days={monthData?.days || {}} />
+      <MonthCalendarGrid
+        year={year}
+        month={month}
+        days={monthData?.days || {}}
+        plannedDays={monthData?.planned_days || {}}
+      />
     </PageContainer>
   )
 }

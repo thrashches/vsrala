@@ -261,6 +261,13 @@ def _parse_step_tokens(tokens: list[str], cue: str = '') -> dict[str, Any]:
             else:
                 targets.append(target)
             continue
+        # "80% HR" and "Z2 pace" are split into two tokens.
+        if tok.lower() in ('hr', 'lthr', 'pace', 'power') and targets:
+            last = targets[-1]
+            if last.get('type') in ('percent', 'zone'):
+                kind = tok.lower()
+                last['kind'] = 'hr' if kind == 'lthr' else kind
+            continue
         # Unknown token — ignore softly for forward-compat (e.g. MMP).
         continue
 

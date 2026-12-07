@@ -1,3 +1,5 @@
+from io import BytesIO
+
 from django.contrib.auth import login, logout
 from django.db.models import Count, Q
 from django.http import FileResponse
@@ -73,12 +75,15 @@ from api.serializers import (
     StatusSerializer,
     VerifyEmailSerializer,
     WorkoutDetailSerializer,
+    WorkoutDownloadSerializer,
     WorkoutFolderSerializer,
     WorkoutListSerializer,
     WorkoutParseSerializer,
     WorkoutSuggestSerializer,
     WorkoutWriteSerializer,
 )
+from workouts.exporting import WorkoutExportError, athlete_from_profile, export_workout
+from workouts.intervals_syntax import WorkoutSyntaxError
 from workouts.models import PlannedWorkout, Workout, WorkoutFolder
 from workouts.plan_calendar import build_plan_calendar
 from integrations import garmin_sync as garmin_sync_service
@@ -859,7 +864,8 @@ class MeCalendarView(APIView):
                 raise ValidationError('Invalid year')
 
         qs = Activity.objects.filter(profile=request.user)
-        return Response(build_calendar(qs, year=year))
+        planned_qs = PlannedWorkout.objects.filter(profile=request.user)
+        return Response(build_calendar(qs, year=year, planned_qs=planned_qs))
 
 
 class MePasswordView(APIView):
@@ -1193,6 +1199,38 @@ class WorkoutParseView(APIView):
         serializer = WorkoutParseSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         return Response(serializer.save())
+
+
+class WorkoutDownloadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=['workouts'],
+        request=WorkoutDownloadSerializer,
+        responses={(200, 'application/octet-stream'): OpenApiTypes.BINARY},
+        summary='Скачать тренировку в ZWO, MRC, ERG или FIT',
+    )
+    def post(self, request):
+        serializer = WorkoutDownloadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            filename, body, content_type = export_workout(
+                fmt=data['format'],
+                name=data.get('name') or '',
+                description=data.get('description') or '',
+                athlete=athlete_from_profile(request.user),
+            )
+        except WorkoutSyntaxError as exc:
+            raise ValidationError({'description': [str(exc)]}) from exc
+        except WorkoutExportError as exc:
+            raise ValidationError(str(exc)) from exc
+        return FileResponse(
+            BytesIO(body),
+            as_attachment=True,
+            filename=filename,
+            content_type=content_type,
+        )
 
 
 class WorkoutSuggestView(APIView):

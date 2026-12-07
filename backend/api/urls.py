@@ -131,6 +131,7 @@ urlpatterns = [
     ),
     path('workouts/', views.WorkoutListCreateView.as_view(), name='api_workouts'),
     path('workouts/parse/', views.WorkoutParseView.as_view(), name='api_workouts_parse'),
+    path('workouts/download/', views.WorkoutDownloadView.as_view(), name='api_workouts_download'),
     path('workouts/suggest/', views.WorkoutSuggestView.as_view(), name='api_workouts_suggest'),
     path('workouts/<int:pk>/', views.WorkoutDetailView.as_view(), name='api_workout_detail'),
     path('plan/calendar/', views.PlanCalendarView.as_view(), name='api_plan_calendar'),

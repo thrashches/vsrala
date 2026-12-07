@@ -20,6 +20,37 @@ const EMPTY_DESCRIPTION = ''
 const SAMPLE_DESCRIPTION =
   'Warmup\n- 10m ramp 50%-75%\n\nMain Set 3x\n- 4m 95%\n- 2m 50%\n\nCooldown\n- 10m 60%\n'
 
+const DOWNLOAD_FORMATS = [
+  ['zwo', 'ZWO (Zwift)'],
+  ['mrc', 'MRC (% FTP)'],
+  ['erg', 'ERG (ватты)'],
+  ['fit', 'FIT'],
+]
+
+function messageFromDownloadError(data) {
+  if (!data) return 'Не удалось скачать'
+  if (typeof data === 'string') return data
+  if (typeof data.detail === 'string') return data.detail
+  if (Array.isArray(data.detail)) return data.detail.join(', ')
+  if (Array.isArray(data.description)) return data.description.join(', ')
+  if (Array.isArray(data.non_field_errors)) return data.non_field_errors.join(', ')
+  return 'Не удалось скачать'
+}
+
+function filenameFromDisposition(header, fallback) {
+  if (!header) return fallback
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(header)
+  if (star) {
+    try {
+      return decodeURIComponent(star[1])
+    } catch {
+      return star[1]
+    }
+  }
+  const plain = /filename="([^"]+)"/i.exec(header) || /filename=([^;]+)/i.exec(header)
+  return plain ? plain[1].trim() : fallback
+}
+
 /**
  * mode: 'library' | 'planned' | 'planned-new'
  */
@@ -53,6 +84,9 @@ export default function WorkoutEditorPage({ mode }) {
   const [previewDoc, setPreviewDoc] = useState(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [downloadOpen, setDownloadOpen] = useState(false)
+  const [downloading, setDownloading] = useState(false)
+  const downloadRef = useRef(null)
   const appliedSuggestKey = useRef(null)
   const previewCache = useRef(new Map())
 
@@ -69,6 +103,24 @@ export default function WorkoutEditorPage({ mode }) {
     if (parsed.ok) setParseError('')
     else setParseError(parsed.message)
   }, [parsed])
+
+  useEffect(() => {
+    if (!downloadOpen) return undefined
+    function onPointer(event) {
+      if (downloadRef.current && !downloadRef.current.contains(event.target)) {
+        setDownloadOpen(false)
+      }
+    }
+    function onKey(event) {
+      if (event.key === 'Escape') setDownloadOpen(false)
+    }
+    document.addEventListener('mousedown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [downloadOpen])
 
   useEffect(() => {
     let cancelled = false
@@ -285,6 +337,51 @@ export default function WorkoutEditorPage({ mode }) {
     }
   }
 
+  const hasSteps = parsed.ok && (parsed.workout_doc?.sections || []).some(
+    (section) => (section.steps || []).length > 0,
+  )
+
+  async function downloadWorkout(fmt) {
+    if (!parsed.ok || !hasSteps || downloading) return
+    setDownloadOpen(false)
+    setDownloading(true)
+    setError('')
+    try {
+      const res = await workoutsApi.download({
+        format: fmt,
+        name: name.trim() || 'Тренировка',
+        description,
+      })
+      if (!res.ok) {
+        let message = 'Не удалось скачать'
+        try {
+          message = messageFromDownloadError(await res.json())
+        } catch {
+          message = 'Не удалось скачать'
+        }
+        setError(message)
+        return
+      }
+      const blob = await res.blob()
+      const filename = filenameFromDisposition(
+        res.headers.get('Content-Disposition'),
+        `workout.${fmt}`,
+      )
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      setError(err.message || 'Не удалось скачать')
+    } finally {
+      setDownloading(false)
+    }
+  }
+
   async function confirmDelete() {
     if (isCreate) return
     setDeleting(true)
@@ -324,6 +421,40 @@ export default function WorkoutEditorPage({ mode }) {
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="relative" ref={downloadRef}>
+            <button
+              type="button"
+              className="btn-ghost"
+              aria-haspopup="menu"
+              aria-expanded={downloadOpen}
+              aria-label="Скачать тренировку"
+              disabled={!hasSteps || downloading}
+              onClick={() => setDownloadOpen((open) => !open)}
+            >
+              <span className="material-icons text-[18px] leading-none" aria-hidden="true">
+                download
+              </span>
+              {downloading ? 'Скачивание…' : 'Скачать'}
+            </button>
+            {downloadOpen ? (
+              <div
+                className="absolute right-0 z-20 mt-1 w-52 overflow-hidden rounded border border-gray-200 bg-white py-1 shadow-card"
+                role="menu"
+              >
+                {DOWNLOAD_FORMATS.map(([fmt, label]) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    className="block w-full px-4 py-2 text-left text-sm font-medium text-ink hover:bg-gray-50"
+                    role="menuitem"
+                    onClick={() => downloadWorkout(fmt)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
           {!isCreate ? (
             <button
               type="button"

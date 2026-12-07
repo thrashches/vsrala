@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from django.db import connection
@@ -10,6 +10,7 @@ from activities.calendar_stats import build_calendar
 from activities.models import Activity, ActivityType
 from activities.year_stats import available_years
 from profiles.models import Profile
+from workouts.models import PlannedWorkout
 
 
 class CalendarStatsTests(TestCase):
@@ -74,6 +75,7 @@ class CalendarStatsTests(TestCase):
             march['days']['2026-03-10'][0]['activity_type']['slug'],
             'road_cycling',
         )
+        self.assertEqual(march['planned_days'], {})
 
         april = data['months'][3]
         self.assertEqual(april['month'], 4)
@@ -87,6 +89,56 @@ class CalendarStatsTests(TestCase):
         self.assertEqual(week['duration_display'], '3:00:00')
         self.assertTrue(len(data['weeks']) >= 52)
 
+    def test_build_calendar_includes_planned_days(self):
+        Activity.objects.create(
+            profile=self.profile,
+            title='Ride A',
+            activity_type=self.cycling,
+            started_at=datetime(2026, 3, 10, 10, 0, tzinfo=timezone.utc),
+            distance=Decimal('40'),
+            duration=timedelta(hours=2),
+            elevation_gain=Decimal('200'),
+        )
+        PlannedWorkout.objects.create(
+            profile=self.profile,
+            scheduled_on=date(2026, 3, 12),
+            name='Tempo',
+            duration_seconds=3600,
+        )
+        PlannedWorkout.objects.create(
+            profile=self.profile,
+            scheduled_on=date(2026, 3, 12),
+            name='Z2',
+            duration_seconds=5400,
+            sort_order=1,
+        )
+        PlannedWorkout.objects.create(
+            profile=self.profile,
+            scheduled_on=date(2025, 12, 31),
+            name='Old year',
+            duration_seconds=1800,
+        )
+
+        data = build_calendar(
+            Activity.objects.filter(profile=self.profile),
+            year=2026,
+            today=datetime(2026, 6, 1, tzinfo=timezone.utc),
+            planned_qs=PlannedWorkout.objects.filter(profile=self.profile),
+        )
+
+        self.assertEqual(data['totals']['count'], 1)
+        self.assertEqual(data['totals']['distance_display'], '40 км')
+        march = data['months'][2]
+        self.assertIn('2026-03-12', march['planned_days'])
+        planned = march['planned_days']['2026-03-12']
+        self.assertEqual(len(planned), 2)
+        self.assertEqual(planned[0]['name'], 'Tempo')
+        self.assertEqual(planned[0]['duration_seconds'], 3600)
+        self.assertEqual(planned[0]['duration_display'], '1:00:00')
+        self.assertEqual(planned[1]['name'], 'Z2')
+        self.assertNotIn('2025-12-31', march['planned_days'])
+        self.assertTrue(all('2025-12-31' not in m['planned_days'] for m in data['months']))
+
     def test_empty_current_year(self):
         current = dj_timezone.localdate().year
         data = build_calendar(
@@ -99,8 +151,9 @@ class CalendarStatsTests(TestCase):
         self.assertEqual(data['totals']['count'], 0)
         self.assertEqual(len(data['months']), 12)
         self.assertTrue(all(m['days'] == {} for m in data['months']))
+        self.assertTrue(all(m['planned_days'] == {} for m in data['months']))
 
-    def test_build_calendar_uses_two_queries(self):
+    def test_build_calendar_uses_three_queries_with_planned(self):
         for month in range(1, 13):
             Activity.objects.create(
                 profile=self.profile,
@@ -110,10 +163,22 @@ class CalendarStatsTests(TestCase):
                 distance=Decimal('10'),
                 duration=timedelta(hours=1),
             )
+        PlannedWorkout.objects.create(
+            profile=self.profile,
+            scheduled_on=date(2026, 3, 12),
+            name='Tempo',
+            duration_seconds=3600,
+        )
         qs = Activity.objects.filter(profile=self.profile)
+        planned_qs = PlannedWorkout.objects.filter(profile=self.profile)
         with CaptureQueriesContext(connection) as ctx:
-            build_calendar(qs, year=2026, today=datetime(2026, 6, 1, tzinfo=timezone.utc))
-        self.assertEqual(len(ctx), 2)
+            build_calendar(
+                qs,
+                year=2026,
+                today=datetime(2026, 6, 1, tzinfo=timezone.utc),
+                planned_qs=planned_qs,
+            )
+        self.assertEqual(len(ctx), 3)
 
     def test_available_years_sql_omits_started_at_in_distinct(self):
         Activity.objects.create(

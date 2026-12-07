@@ -33,12 +33,23 @@ function buildMonthCells(year, month) {
   return cells
 }
 
+function buildDayMarkers(activities, planned) {
+  const markers = []
+  for (const a of activities || []) {
+    markers.push({ key: `a-${a.id}`, kind: 'activity' })
+  }
+  for (const p of planned || []) {
+    markers.push({ key: `p-${p.id}`, kind: 'planned' })
+  }
+  return markers.slice(0, 3)
+}
+
 function ActivityList({ activities, dense = false }) {
   if (!activities?.length) return null
   return (
     <ul className={dense ? 'space-y-0.5' : 'space-y-1.5'}>
       {activities.map((a) => (
-        <li key={a.id}>
+        <li key={`a-${a.id}`}>
           <Link
             to={`/activities/${a.id}/`}
             className={`block rounded text-left transition hover:bg-gray-50 ${
@@ -65,28 +76,80 @@ function ActivityList({ activities, dense = false }) {
   )
 }
 
-function DesktopDayCell({ cell, activities, month, onShowMore }) {
+function PlannedList({ planned, dense = false }) {
+  if (!planned?.length) return null
+  return (
+    <ul className={dense ? 'space-y-0.5' : 'space-y-1.5'}>
+      {planned.map((p) => (
+        <li key={`p-${p.id}`}>
+          <Link
+            to={`/plan/workouts/${p.id}/`}
+            className={`block rounded text-left transition hover:bg-gray-50 ${
+              dense ? 'px-0.5 py-0.5' : 'px-1.5 py-1'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span
+              className={`block font-medium text-ink-muted ${
+                dense ? 'truncate text-[11px] leading-snug' : 'text-sm'
+              }`}
+            >
+              {p.name || 'План'}
+            </span>
+            {!dense && p.duration_display && (
+              <span className="block text-xs text-ink-muted">{p.duration_display}</span>
+            )}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function DayItems({ activities, planned, dense = false }) {
+  const hasActivities = activities?.length > 0
+  const hasPlanned = planned?.length > 0
+  if (!hasActivities && !hasPlanned) return null
+  return (
+    <div className={dense ? 'space-y-0.5' : 'space-y-1.5'}>
+      <ActivityList activities={activities} dense={dense} />
+      <PlannedList planned={planned} dense={dense} />
+    </div>
+  )
+}
+
+function DesktopDayCell({ cell, activities, planned, onShowMore }) {
   if (!cell) return <div className="min-h-[5.5rem] border border-transparent" aria-hidden="true" />
 
-  const list = activities || []
-  const visible = list.slice(0, 3)
-  const extra = list.length - visible.length
+  const activityList = activities || []
+  const plannedList = planned || []
+  const total = activityList.length + plannedList.length
+  const combined = [
+    ...activityList.map((a) => ({ kind: 'activity', item: a })),
+    ...plannedList.map((p) => ({ kind: 'planned', item: p })),
+  ]
+  const visible = combined.slice(0, 3)
+  const extra = total - visible.length
+  const visibleActivities = visible.filter((x) => x.kind === 'activity').map((x) => x.item)
+  const visiblePlanned = visible.filter((x) => x.kind === 'planned').map((x) => x.item)
 
   return (
     <div
       className={`min-h-[5.5rem] rounded border p-1.5 ${
-        list.length ? 'border-gray-200 bg-white' : 'border-gray-100 bg-gray-50/60'
+        total ? 'border-gray-200 bg-white' : 'border-gray-100 bg-gray-50/60'
       }`}
     >
-      <div className={`mb-1 text-xs font-semibold ${list.length ? 'text-ink' : 'text-ink-muted'}`}>
+      <div className={`mb-1 text-xs font-semibold ${total ? 'text-ink' : 'text-ink-muted'}`}>
         {cell.day}
       </div>
-      {visible.length > 0 && <ActivityList activities={visible} dense />}
+      {total > 0 && (
+        <DayItems activities={visibleActivities} planned={visiblePlanned} dense />
+      )}
       {extra > 0 && (
         <button
           type="button"
           className="mt-0.5 w-full rounded px-0.5 py-0.5 text-left text-[11px] font-semibold text-brand hover:bg-brand/5"
-          onClick={() => onShowMore(cell, list)}
+          onClick={() => onShowMore(cell, activityList, plannedList)}
         >
           ещё {extra}
         </button>
@@ -95,12 +158,15 @@ function DesktopDayCell({ cell, activities, month, onShowMore }) {
   )
 }
 
-function MobileDayCell({ cell, activities, selected, onSelect }) {
+function MobileDayCell({ cell, activities, planned, selected, onSelect }) {
   if (!cell) return <div className="aspect-square" aria-hidden="true" />
 
-  const list = activities || []
-  const has = list.length > 0
+  const activityList = activities || []
+  const plannedList = planned || []
+  const has = activityList.length + plannedList.length > 0
+  const markers = buildDayMarkers(activityList, plannedList)
   const isSelected = selected === cell.iso
+  const total = activityList.length + plannedList.length
 
   return (
     <button
@@ -113,19 +179,18 @@ function MobileDayCell({ cell, activities, selected, onSelect }) {
       }}
       disabled={!has}
       aria-pressed={isSelected}
-      aria-label={
-        has
-          ? `${cell.day}: ${list.length} тренировок`
-          : String(cell.day)
-      }
+      aria-label={has ? `${cell.day}: ${total} тренировок` : String(cell.day)}
     >
       <span className={`text-sm leading-none ${has ? 'font-semibold text-ink' : 'text-ink-muted'}`}>
         {cell.day}
       </span>
-      {has && (
+      {markers.length > 0 && (
         <span className="mt-1 flex flex-wrap justify-center gap-0.5" aria-hidden="true">
-          {(list.length > 3 ? list.slice(0, 3) : list).map((a) => (
-            <span key={a.id} className="h-1.5 w-1.5 rounded-full bg-brand" />
+          {markers.map((m) => (
+            <span
+              key={m.key}
+              className={`h-1.5 w-1.5 rounded-full ${m.kind === 'planned' ? 'bg-ink' : 'bg-brand'}`}
+            />
           ))}
         </span>
       )}
@@ -133,11 +198,12 @@ function MobileDayCell({ cell, activities, selected, onSelect }) {
   )
 }
 
-export default function MonthCalendarGrid({ year, month, days }) {
+export default function MonthCalendarGrid({ year, month, days, plannedDays = {} }) {
   const [selectedIso, setSelectedIso] = useState(null)
   const [desktopMore, setDesktopMore] = useState(null)
   const cells = useMemo(() => buildMonthCells(year, month), [year, month])
   const selectedActivities = selectedIso ? days?.[selectedIso] || [] : []
+  const selectedPlanned = selectedIso ? plannedDays?.[selectedIso] || [] : []
 
   return (
     <div className="rounded bg-white p-3 shadow-card sm:p-4">
@@ -154,6 +220,7 @@ export default function MonthCalendarGrid({ year, month, days }) {
             key={cell ? cell.iso : `empty-${idx}`}
             cell={cell}
             activities={cell ? days?.[cell.iso] : null}
+            planned={cell ? plannedDays?.[cell.iso] : null}
             selected={selectedIso}
             onSelect={setSelectedIso}
           />
@@ -167,13 +234,15 @@ export default function MonthCalendarGrid({ year, month, days }) {
             key={cell ? cell.iso : `empty-${idx}`}
             cell={cell}
             activities={cell ? days?.[cell.iso] : null}
-            month={month}
-            onShowMore={(c, list) => setDesktopMore({ cell: c, activities: list })}
+            planned={cell ? plannedDays?.[cell.iso] : null}
+            onShowMore={(c, activityList, plannedList) =>
+              setDesktopMore({ cell: c, activities: activityList, planned: plannedList })
+            }
           />
         ))}
       </div>
 
-      {selectedIso && selectedActivities.length > 0 && (
+      {selectedIso && (selectedActivities.length > 0 || selectedPlanned.length > 0) && (
         <div className="mt-3 border-t border-gray-100 pt-3 lg:hidden">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h4 className="text-sm font-semibold text-ink">
@@ -187,7 +256,7 @@ export default function MonthCalendarGrid({ year, month, days }) {
               Закрыть
             </button>
           </div>
-          <ActivityList activities={selectedActivities} />
+          <DayItems activities={selectedActivities} planned={selectedPlanned} />
         </div>
       )}
 
@@ -218,7 +287,7 @@ export default function MonthCalendarGrid({ year, month, days }) {
                 </span>
               </button>
             </div>
-            <ActivityList activities={desktopMore.activities} />
+            <DayItems activities={desktopMore.activities} planned={desktopMore.planned} />
           </div>
         </div>
       )}

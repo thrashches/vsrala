@@ -187,6 +187,15 @@ function parseStepTokens(tokens, cue = '') {
     if (target) {
       if (target.type === 'ramp_marker') isRamp = true
       else targets.push(target)
+      continue
+    }
+    // "80% HR" and "Z2 pace" are split into two tokens.
+    if (/^(hr|lthr|pace|power)$/i.test(tok) && targets.length) {
+      const last = targets[targets.length - 1]
+      if (last.type === 'percent' || last.type === 'zone') {
+        const kind = tok.toLowerCase()
+        last.kind = kind === 'lthr' ? 'hr' : kind
+      }
     }
   }
 

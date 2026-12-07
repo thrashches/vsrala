@@ -914,6 +914,12 @@ class WorkoutParseSerializer(serializers.Serializer):
         }
 
 
+class WorkoutDownloadSerializer(serializers.Serializer):
+    format = serializers.ChoiceField(choices=['zwo', 'mrc', 'erg', 'fit'])
+    name = serializers.CharField(required=False, allow_blank=True, max_length=200, default='')
+    description = serializers.CharField(required=False, allow_blank=True, default='')
+
+
 class WorkoutSuggestSerializer(serializers.Serializer):
     name = serializers.CharField(required=False, allow_blank=True, default='', max_length=200)
 

@@ -66,10 +66,21 @@ def _activity_brief(activity) -> dict:
     }
 
 
+def _planned_brief(item) -> dict:
+    duration_sec = int(item.duration_seconds or 0)
+    return {
+        'id': item.pk,
+        'name': item.name or 'План',
+        'duration_seconds': duration_sec,
+        'duration_display': _format_duration(duration_sec),
+    }
+
+
 def build_calendar(
     qs: QuerySet,
     year: Optional[int] = None,
     today: Optional[Union[date_cls, datetime]] = None,
+    planned_qs: Optional[QuerySet] = None,
 ) -> dict:
     """Build year calendar payload for an owner-scoped activity queryset."""
     today_date = _today(today)
@@ -105,6 +116,7 @@ def build_calendar(
     tz = _tz()
     by_day: dict[str, list] = defaultdict(list)
     by_month_days: dict[int, dict[str, list]] = {m: {} for m in range(1, 13)}
+    by_month_planned: dict[int, dict[str, list]] = {m: {} for m in range(1, 13)}
     month_distance = [Decimal('0')] * 13
     month_duration = [0] * 13
     week_duration: dict[date_cls, int] = defaultdict(int)
@@ -138,6 +150,22 @@ def build_calendar(
 
     year_start = date_cls(selected, 1, 1)
     year_end = date_cls(selected, 12, 31)
+
+    if planned_qs is not None:
+        planned_by_day: dict[str, list] = defaultdict(list)
+        planned_year_qs = (
+            planned_qs.filter(
+                scheduled_on__gte=year_start,
+                scheduled_on__lte=year_end,
+            )
+            .only('id', 'name', 'duration_seconds', 'scheduled_on', 'sort_order')
+            .order_by('scheduled_on', 'sort_order', 'id')
+        )
+        for item in planned_year_qs.iterator(chunk_size=500):
+            day_key = item.scheduled_on.isoformat()
+            planned_by_day[day_key].append(_planned_brief(item))
+            by_month_planned[item.scheduled_on.month][day_key] = planned_by_day[day_key]
+
     first_monday = _monday_on_or_before(year_start)
     weeks = []
     cursor = first_monday
@@ -156,6 +184,7 @@ def build_calendar(
             'distance_display': _format_distance(month_distance[month]),
             'duration_display': _format_duration(month_duration[month]),
             'days': by_month_days[month],
+            'planned_days': by_month_planned[month],
         }
         for month in range(1, 13)
     ]
