@@ -77,6 +77,7 @@ INSTALLED_APPS = [
     'webinterface.apps.WebinterfaceConfig',
     'integrations.apps.IntegrationsConfig',
     'routes.apps.RoutesConfig',
+    'workouts.apps.WorkoutsConfig',
     'notifications.apps.NotificationsConfig',
     'api.apps.ApiConfig',
 ]

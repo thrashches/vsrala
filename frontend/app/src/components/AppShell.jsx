@@ -9,8 +9,9 @@ const DRAWER_MS = 280
 const NAV_ITEMS = [
   { to: '/feed/', label: 'Лента', icon: 'dynamic_feed', end: true },
   { to: '/people/', label: 'Люди', icon: 'people' },
-  { to: '/activities/my/', label: 'Мои тренировки', icon: 'directions_bike' },
+  { to: '/activities/my/', label: 'Мои занятия', icon: 'directions_bike' },
   { to: '/routes/', label: 'Маршруты', icon: 'map' },
+  { to: '/plan/', label: 'План', icon: 'event_note' },
   { to: '/calendar/', label: 'Календарь', icon: 'calendar_month' },
   { to: '/stats/', label: 'Статистика', icon: 'bar_chart' },
 ]
@@ -27,10 +28,10 @@ export function sectionTitleFromPath(pathname) {
   const path = pathname.endsWith('/') ? pathname : `${pathname}/`
 
   if (path === '/feed/') return 'Лента'
-  if (path === '/activities/my/') return 'Мои тренировки'
-  if (path === '/activities/upload/') return 'Загрузить тренировку'
-  if (/^\/activities\/[^/]+\/edit\/$/.test(path)) return 'Редактировать тренировку'
-  if (/^\/activities\/[^/]+\/$/.test(path)) return 'Тренировка'
+  if (path === '/activities/my/') return 'Мои занятия'
+  if (path === '/activities/upload/') return 'Загрузить занятие'
+  if (/^\/activities\/[^/]+\/edit\/$/.test(path)) return 'Редактировать занятие'
+  if (/^\/activities\/[^/]+\/$/.test(path)) return 'Занятие'
 
   if (path === '/people/requests/') return 'Запросы'
   if (path === '/people/following/' || /\/following\/$/.test(path)) return 'Подписки'
@@ -43,6 +44,12 @@ export function sectionTitleFromPath(pathname) {
   if (/^\/routes\/[^/]+\/edit\/$/.test(path)) return 'Редактировать маршрут'
   if (/^\/routes\/[^/]+\/$/.test(path)) return 'Маршрут'
   if (path.startsWith('/routes/')) return 'Маршруты'
+
+  if (path === '/workouts/' || path === '/workouts/new/') return 'Библиотека тренировок'
+  if (path.startsWith('/workouts/')) return 'Тренировка'
+  if (path === '/plan/workouts/new/') return 'Новая тренировка'
+  if (path.startsWith('/plan/workouts/')) return 'Плановая тренировка'
+  if (path.startsWith('/plan/')) return 'План'
 
   if (/^\/calendar\/\d{4}\/\d{1,2}\/$/.test(path)) return 'Месяц'
   if (path.startsWith('/calendar/')) return 'Календарь'

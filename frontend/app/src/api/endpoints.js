@@ -111,3 +111,43 @@ export const routesApi = {
     api(`/routes/from-activity/${activityId}/`, { method: 'POST', body }),
   gpx: (id) => apiDownload(`/routes/${id}/gpx/`),
 }
+
+export const workoutsApi = {
+  folders: {
+    list: () => api('/workout-folders/'),
+    create: (body) => api('/workout-folders/', { method: 'POST', body }),
+    update: (id, body) => api(`/workout-folders/${id}/`, { method: 'PATCH', body }),
+    remove: (id) => api(`/workout-folders/${id}/`, { method: 'DELETE' }),
+  },
+  list: (params = {}) => {
+    const q = new URLSearchParams(params).toString()
+    return api(`/workouts/${q ? `?${q}` : ''}`)
+  },
+  get: (id) => api(`/workouts/${id}/`),
+  create: (body) => api('/workouts/', { method: 'POST', body }),
+  update: (id, body) => api(`/workouts/${id}/`, { method: 'PATCH', body }),
+  remove: (id) => api(`/workouts/${id}/`, { method: 'DELETE' }),
+  parse: (description) => api('/workouts/parse/', { method: 'POST', body: { description } }),
+  suggest: (name = '') => {
+    const q = new URLSearchParams({ name: name || '' }).toString()
+    return api(`/workouts/suggest/?${q}`)
+  },
+}
+
+export const planApi = {
+  calendar: (params = {}) => {
+    const q = new URLSearchParams(params).toString()
+    return api(`/plan/calendar/${q ? `?${q}` : ''}`)
+  },
+  list: (params = {}) => {
+    const q = new URLSearchParams(params).toString()
+    return api(`/plan/workouts/${q ? `?${q}` : ''}`)
+  },
+  get: (id) => api(`/plan/workouts/${id}/`),
+  create: (body) => api('/plan/workouts/', { method: 'POST', body }),
+  update: (id, body) => api(`/plan/workouts/${id}/`, { method: 'PATCH', body }),
+  remove: (id) => api(`/plan/workouts/${id}/`, { method: 'DELETE' }),
+  syncIntervals: (body = {}) =>
+    api('/plan/sync-intervals/', { method: 'POST', body }),
+  syncIntervalsStatus: (taskId) => api(`/plan/sync-intervals/${taskId}/`),
+}

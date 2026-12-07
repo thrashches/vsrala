@@ -33,6 +33,7 @@ from api.permissions import (
     CanViewRoute,
     IsActivityOwner,
     IsRouteOwner,
+    IsWorkoutOwner,
     user_can_view_activity,
     visible_activities_for,
 )
@@ -57,6 +58,8 @@ from api.serializers import (
     PasswordChangeSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
+    PlannedWorkoutSerializer,
+    PlannedWorkoutWriteSerializer,
     ProfileDetailSerializer,
     ProfileSearchSerializer,
     ReactionSerializer,
@@ -69,7 +72,15 @@ from api.serializers import (
     RouteUploadSerializer,
     StatusSerializer,
     VerifyEmailSerializer,
+    WorkoutDetailSerializer,
+    WorkoutFolderSerializer,
+    WorkoutListSerializer,
+    WorkoutParseSerializer,
+    WorkoutSuggestSerializer,
+    WorkoutWriteSerializer,
 )
+from workouts.models import PlannedWorkout, Workout, WorkoutFolder
+from workouts.plan_calendar import build_plan_calendar
 from integrations import garmin_sync as garmin_sync_service
 from integrations.garmin_client import GarminApiError
 from integrations.intervals_client import IntervalsApiError
@@ -1091,3 +1102,343 @@ class RouteGpxDownloadView(APIView):
             filename=filename,
             content_type='application/gpx+xml',
         )
+
+
+class WorkoutFolderListCreateView(generics.ListCreateAPIView):
+    serializer_class = WorkoutFolderSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return WorkoutFolder.objects.filter(profile=self.request.user).select_related('parent')
+
+
+class WorkoutFolderDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = WorkoutFolderSerializer
+    permission_classes = [IsAuthenticated, IsWorkoutOwner]
+
+    def get_queryset(self):
+        return WorkoutFolder.objects.filter(profile=self.request.user)
+
+    def perform_destroy(self, instance):
+        # Cascade: children folders via FK; workouts in folder become root (SET_NULL).
+        instance.delete()
+
+
+class WorkoutListCreateView(generics.ListCreateAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_serializer_class(self):
+        if self.request.method == 'POST':
+            return WorkoutWriteSerializer
+        return WorkoutListSerializer
+
+    def get_queryset(self):
+        qs = (
+            Workout.objects.filter(profile=self.request.user)
+            .select_related('activity_type', 'folder')
+        )
+        folder_raw = self.request.query_params.get('folder')
+        if folder_raw == 'root' or folder_raw == '':
+            qs = qs.filter(folder__isnull=True)
+        elif folder_raw is not None:
+            try:
+                folder_id = int(folder_raw)
+            except (TypeError, ValueError) as exc:
+                raise ValidationError('Invalid folder') from exc
+            qs = qs.filter(folder_id=folder_id)
+        return qs.order_by('sort_order', 'name', 'pk')
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        workout = serializer.save()
+        return Response(
+            WorkoutDetailSerializer(workout, context={'request': request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class WorkoutDetailView(generics.RetrieveUpdateDestroyAPIView):
+    permission_classes = [IsAuthenticated, IsWorkoutOwner]
+
+    def get_queryset(self):
+        return Workout.objects.filter(profile=self.request.user).select_related(
+            'activity_type', 'folder',
+        )
+
+    def get_serializer_class(self):
+        if self.request.method in ('PUT', 'PATCH'):
+            return WorkoutWriteSerializer
+        return WorkoutDetailSerializer
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        workout = serializer.save()
+        return Response(WorkoutDetailSerializer(workout, context={'request': request}).data)
+
+
+class WorkoutParseView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=['workouts'],
+        request=WorkoutParseSerializer,
+        responses={200: OpenApiTypes.OBJECT},
+        summary='Разобрать текст тренировки (Intervals syntax)',
+    )
+    def post(self, request):
+        serializer = WorkoutParseSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        return Response(serializer.save())
+
+
+class WorkoutSuggestView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=['workouts'],
+        parameters=[
+            OpenApiParameter('name', OpenApiTypes.STR, required=False),
+        ],
+        request=WorkoutSuggestSerializer,
+        responses={200: OpenApiTypes.OBJECT},
+        summary='Подсказать типовую интервальную тренировку по названию',
+    )
+    def get(self, request):
+        serializer = WorkoutSuggestSerializer(
+            data={'name': request.query_params.get('name') or ''},
+            context={'request': request},
+        )
+        serializer.is_valid(raise_exception=True)
+        return Response(serializer.save())
+
+    def post(self, request):
+        serializer = WorkoutSuggestSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        return Response(serializer.save())
+
+
+class PlanCalendarView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=['plan'],
+        parameters=[
+            OpenApiParameter('from', OpenApiTypes.DATE, required=True),
+            OpenApiParameter('to', OpenApiTypes.DATE, required=True),
+        ],
+        responses={200: OpenApiTypes.OBJECT},
+        summary='Календарь плана тренировок',
+    )
+    def get(self, request):
+        from datetime import date as date_cls
+
+        raw_from = (request.query_params.get('from') or '').strip()
+        raw_to = (request.query_params.get('to') or '').strip()
+        if not raw_from or not raw_to:
+            raise ValidationError('Параметры from и to обязательны (YYYY-MM-DD)')
+        try:
+            date_from = date_cls.fromisoformat(raw_from)
+            date_to = date_cls.fromisoformat(raw_to)
+        except ValueError as exc:
+            raise ValidationError('Некорректная дата') from exc
+        if date_to < date_from:
+            raise ValidationError('to должен быть не раньше from')
+        if (date_to - date_from).days > 400:
+            raise ValidationError('Слишком большой диапазон')
+        return Response(build_plan_calendar(request.user, date_from, date_to))
+
+
+class PlanIntervalsSyncView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        request=OpenApiTypes.OBJECT,
+        responses={
+            202: OpenApiTypes.OBJECT,
+            409: OpenApiTypes.OBJECT,
+        },
+        summary='Поставить синхронизацию плана с Intervals.icu в очередь',
+    )
+    def post(self, request):
+        import uuid
+        from datetime import date as date_cls
+
+        from workouts.plan_sync_lock import (
+            acquire_plan_sync_lock,
+            get_active_plan_sync_task_id,
+            release_plan_sync_lock,
+        )
+        from workouts.tasks import sync_planned_workouts
+
+        raw_from = (request.data.get('from') or request.query_params.get('from') or '').strip()
+        raw_to = (request.data.get('to') or request.query_params.get('to') or '').strip()
+        date_from = date_to = None
+        try:
+            if raw_from:
+                date_from = date_cls.fromisoformat(raw_from)
+            if raw_to:
+                date_to = date_cls.fromisoformat(raw_to)
+        except ValueError as exc:
+            raise ValidationError('Некорректная дата') from exc
+
+        active_id = get_active_plan_sync_task_id(request.user.pk)
+        if active_id:
+            return Response(
+                {
+                    'detail': 'Синхронизация плана уже выполняется',
+                    'task_id': active_id,
+                    'status': 'running',
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        ftp = getattr(request.user, 'ftp', None)
+        try:
+            ftp_value = int(ftp) if ftp is not None else None
+        except (TypeError, ValueError):
+            ftp_value = None
+
+        task_id = str(uuid.uuid4())
+        if not acquire_plan_sync_lock(request.user.pk, task_id):
+            existing = get_active_plan_sync_task_id(request.user.pk)
+            return Response(
+                {
+                    'detail': 'Синхронизация плана уже выполняется',
+                    'task_id': existing,
+                    'status': 'running',
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        try:
+            sync_planned_workouts.apply_async(
+                kwargs={
+                    'profile_id': request.user.pk,
+                    'date_from': date_from.isoformat() if date_from else None,
+                    'date_to': date_to.isoformat() if date_to else None,
+                    'ftp': ftp_value,
+                },
+                task_id=task_id,
+            )
+        except Exception:
+            release_plan_sync_lock(request.user.pk, task_id)
+            raise
+
+        return Response(
+            {'task_id': task_id, 'status': 'queued'},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
+class PlanIntervalsSyncStatusView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT},
+        summary='Статус фоновой синхронизации плана с Intervals.icu',
+    )
+    def get(self, request, task_id: str):
+        from celery.result import AsyncResult
+
+        from workouts.plan_sync_lock import plan_sync_task_owner
+
+        owner_id = plan_sync_task_owner(task_id)
+        if owner_id is None or owner_id != request.user.pk:
+            raise NotFound()
+
+        async_result = AsyncResult(task_id)
+        state = async_result.state
+
+        if state in ('PENDING', 'RECEIVED', 'STARTED', 'RETRY'):
+            return Response({'task_id': task_id, 'status': 'running'})
+
+        if state == 'SUCCESS':
+            payload = async_result.result or {}
+            if not isinstance(payload, dict):
+                payload = {'ok': False, 'error': 'bad_result'}
+            if payload.get('ok'):
+                return Response(
+                    {
+                        'task_id': task_id,
+                        'status': 'success',
+                        'result': {
+                            'from': payload.get('from'),
+                            'to': payload.get('to'),
+                            'pull': payload.get('pull'),
+                            'push': payload.get('push'),
+                        },
+                    }
+                )
+            return Response(
+                {
+                    'task_id': task_id,
+                    'status': 'failure',
+                    'error': payload.get('error') or 'Ошибка синхронизации',
+                }
+            )
+
+        error = 'Ошибка синхронизации'
+        if state == 'FAILURE' and async_result.result is not None:
+            error = str(async_result.result)
+        elif state == 'REVOKED':
+            error = 'Синхронизация отменена'
+        return Response(
+            {'task_id': task_id, 'status': 'failure', 'error': error},
+        )
+
+
+class PlannedWorkoutListCreateView(generics.ListCreateAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_serializer_class(self):
+        if self.request.method == 'POST':
+            return PlannedWorkoutWriteSerializer
+        return PlannedWorkoutSerializer
+
+    def get_queryset(self):
+        qs = (
+            PlannedWorkout.objects.filter(profile=self.request.user)
+            .select_related('activity_type', 'source_workout')
+        )
+        raw_from = (self.request.query_params.get('from') or '').strip()
+        raw_to = (self.request.query_params.get('to') or '').strip()
+        if raw_from:
+            qs = qs.filter(scheduled_on__gte=raw_from)
+        if raw_to:
+            qs = qs.filter(scheduled_on__lte=raw_to)
+        return qs.order_by('scheduled_on', 'sort_order', 'pk')
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        planned = serializer.save()
+        return Response(
+            PlannedWorkoutSerializer(planned, context={'request': request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class PlannedWorkoutDetailView(generics.RetrieveUpdateDestroyAPIView):
+    permission_classes = [IsAuthenticated, IsWorkoutOwner]
+
+    def get_queryset(self):
+        return PlannedWorkout.objects.filter(profile=self.request.user).select_related(
+            'activity_type', 'source_workout',
+        )
+
+    def get_serializer_class(self):
+        if self.request.method in ('PUT', 'PATCH'):
+            return PlannedWorkoutWriteSerializer
+        return PlannedWorkoutSerializer
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        planned = serializer.save()
+        return Response(PlannedWorkoutSerializer(planned, context={'request': request}).data)

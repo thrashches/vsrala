@@ -24,6 +24,9 @@ from routes.services import (
     create_route_from_gpx,
     enqueue_surface_enrichment,
 )
+from workouts.intervals_syntax import WorkoutSyntaxError, parse_and_estimate
+from workouts.models import PlannedWorkout, Workout, WorkoutFolder
+from workouts.presets import catalog_payload, suggest_from_title
 
 
 class EmailAuthTokenSerializer(serializers.Serializer):
@@ -780,3 +783,233 @@ class RouteFromActivitySerializer(serializers.Serializer):
             raise serializers.ValidationError(str(exc)) from exc
         enqueue_surface_enrichment(route.pk)
         return route
+
+
+def _profile_ftp(request) -> int | None:
+    user = getattr(request, 'user', None)
+    if not user:
+        return None
+    ftp = getattr(user, 'ftp', None)
+    try:
+        value = int(ftp) if ftp is not None else None
+    except (TypeError, ValueError):
+        return None
+    return value if value and value > 0 else None
+
+
+def _apply_workout_description(instance, description: str, request) -> None:
+    try:
+        instance.apply_description(description or '', ftp=_profile_ftp(request))
+    except WorkoutSyntaxError as exc:
+        raise serializers.ValidationError({'description': [str(exc)]}) from exc
+
+
+class WorkoutFolderSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WorkoutFolder
+        fields = ('id', 'parent', 'name', 'sort_order', 'created_at', 'updated_at')
+        read_only_fields = ('id', 'created_at', 'updated_at')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if user and user.is_authenticated:
+            self.fields['parent'].queryset = WorkoutFolder.objects.filter(profile=user)
+        else:
+            self.fields['parent'].queryset = WorkoutFolder.objects.none()
+        self.fields['parent'].allow_null = True
+        self.fields['parent'].required = False
+
+    def create(self, validated_data):
+        validated_data['profile'] = self.context['request'].user
+        return super().create(validated_data)
+
+
+class WorkoutListSerializer(serializers.ModelSerializer):
+    activity_type = ActivityTypeSerializer(read_only=True)
+
+    class Meta:
+        model = Workout
+        fields = (
+            'id', 'folder', 'name', 'activity_type', 'duration_seconds',
+            'planned_load', 'sort_order', 'updated_at',
+        )
+
+
+class WorkoutDetailSerializer(serializers.ModelSerializer):
+    activity_type = ActivityTypeSerializer(read_only=True)
+
+    class Meta:
+        model = Workout
+        fields = (
+            'id', 'folder', 'name', 'activity_type', 'description', 'workout_doc',
+            'duration_seconds', 'planned_load', 'sort_order', 'created_at', 'updated_at',
+        )
+
+
+class WorkoutWriteSerializer(serializers.ModelSerializer):
+    activity_type_id = serializers.PrimaryKeyRelatedField(
+        source='activity_type',
+        queryset=ActivityType.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = Workout
+        fields = (
+            'folder', 'name', 'activity_type_id', 'description', 'sort_order',
+        )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if user and user.is_authenticated:
+            self.fields['folder'].queryset = WorkoutFolder.objects.filter(profile=user)
+        else:
+            self.fields['folder'].queryset = WorkoutFolder.objects.none()
+        self.fields['folder'].allow_null = True
+        self.fields['folder'].required = False
+
+    def create(self, validated_data):
+        request = self.context['request']
+        description = validated_data.pop('description', '') or ''
+        workout = Workout(profile=request.user, **validated_data)
+        if not (workout.name or '').strip():
+            workout.name = 'Тренировка'
+        _apply_workout_description(workout, description, request)
+        workout.save()
+        return workout
+
+    def update(self, instance, validated_data):
+        request = self.context['request']
+        description = validated_data.pop('description', serializers.empty)
+        for key, value in validated_data.items():
+            setattr(instance, key, value)
+        if description is not serializers.empty:
+            _apply_workout_description(instance, description or '', request)
+        instance.save()
+        return instance
+
+
+class WorkoutParseSerializer(serializers.Serializer):
+    description = serializers.CharField(required=False, allow_blank=True, default='')
+
+    def create(self, validated_data):
+        request = self.context['request']
+        try:
+            result = parse_and_estimate(
+                validated_data.get('description') or '',
+                ftp=_profile_ftp(request),
+            )
+        except WorkoutSyntaxError as exc:
+            raise serializers.ValidationError({'description': [str(exc)]}) from exc
+        load = result['planned_load']
+        return {
+            'workout_doc': result['workout_doc'],
+            'duration_seconds': result['duration_seconds'],
+            'planned_load': float(load) if load is not None else None,
+        }
+
+
+class WorkoutSuggestSerializer(serializers.Serializer):
+    name = serializers.CharField(required=False, allow_blank=True, default='', max_length=200)
+
+    def create(self, validated_data):
+        request = self.context['request']
+        suggestion = suggest_from_title(
+            validated_data.get('name') or '',
+            ftp=_profile_ftp(request),
+        )
+        catalog = catalog_payload()
+        if suggestion is None:
+            return {
+                'matched': False,
+                'hint': catalog['hint'],
+                'examples': catalog['examples'],
+            }
+        return {
+            **suggestion,
+            'hint': catalog['hint'],
+            'examples': catalog['examples'],
+        }
+
+
+class PlannedWorkoutSerializer(serializers.ModelSerializer):
+    activity_type = ActivityTypeSerializer(read_only=True)
+
+    class Meta:
+        model = PlannedWorkout
+        fields = (
+            'id', 'scheduled_on', 'name', 'activity_type', 'description', 'workout_doc',
+            'duration_seconds', 'planned_load', 'source_workout', 'sort_order',
+            'created_at', 'updated_at',
+        )
+
+
+class PlannedWorkoutWriteSerializer(serializers.ModelSerializer):
+    name = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    description = serializers.CharField(required=False, allow_blank=True)
+    activity_type_id = serializers.PrimaryKeyRelatedField(
+        source='activity_type',
+        queryset=ActivityType.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    source_workout_id = serializers.PrimaryKeyRelatedField(
+        source='source_workout',
+        queryset=Workout.objects.none(),
+        required=False,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = PlannedWorkout
+        fields = (
+            'scheduled_on', 'name', 'activity_type_id', 'description',
+            'source_workout_id', 'sort_order',
+        )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if user and user.is_authenticated:
+            self.fields['source_workout_id'].queryset = Workout.objects.filter(profile=user)
+        else:
+            self.fields['source_workout_id'].queryset = Workout.objects.none()
+
+    def create(self, validated_data):
+        request = self.context['request']
+        source = validated_data.pop('source_workout', None)
+        description = validated_data.pop('description', None)
+        name = validated_data.get('name')
+        activity_type = validated_data.get('activity_type', serializers.empty)
+        planned = PlannedWorkout(profile=request.user, **validated_data)
+        if source is not None:
+            planned.copy_from_workout(source)
+            if name:
+                planned.name = name
+            if activity_type is not serializers.empty:
+                planned.activity_type = activity_type
+            if description is not None:
+                _apply_workout_description(planned, description, request)
+        else:
+            if not (planned.name or '').strip():
+                planned.name = 'Тренировка'
+            _apply_workout_description(planned, description or '', request)
+        planned.save()
+        return planned
+
+    def update(self, instance, validated_data):
+        request = self.context['request']
+        validated_data.pop('source_workout', None)
+        description = validated_data.pop('description', serializers.empty)
+        for key, value in validated_data.items():
+            setattr(instance, key, value)
+        if description is not serializers.empty:
+            _apply_workout_description(instance, description or '', request)
+        instance.save()
+        return instance

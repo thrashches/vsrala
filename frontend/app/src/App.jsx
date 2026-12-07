@@ -27,6 +27,23 @@ import VerifyEmailPage from './pages/VerifyEmailPage'
 const StatsPage = lazy(() => import('./pages/StatsPage'))
 const CalendarPage = lazy(() => import('./pages/CalendarPage'))
 const CalendarMonthPage = lazy(() => import('./pages/CalendarMonthPage'))
+const PlanPage = lazy(() => import('./pages/PlanPage'))
+const WorkoutsLibraryPage = lazy(() => import('./pages/WorkoutsLibraryPage'))
+const WorkoutEditorPage = lazy(() => import('./pages/WorkoutEditorPage'))
+
+function LazyPage({ children }) {
+  return (
+    <Suspense
+      fallback={
+        <PageContainer variant="calendar" className="py-6 text-sm text-ink-muted">
+          Загрузка…
+        </PageContainer>
+      }
+    >
+      {children}
+    </Suspense>
+  )
+}
 
 export default function App() {
   return (
@@ -58,31 +75,67 @@ export default function App() {
             <Route path="/routes/:id/" element={<RouteDetailPage />} />
             <Route path="/routes/:id/edit/" element={<RouteEditPage />} />
             <Route
+              path="/plan/"
+              element={
+                <LazyPage>
+                  <PlanPage />
+                </LazyPage>
+              }
+            />
+            <Route
+              path="/plan/workouts/new/"
+              element={
+                <LazyPage>
+                  <WorkoutEditorPage mode="planned-new" />
+                </LazyPage>
+              }
+            />
+            <Route
+              path="/plan/workouts/:id/"
+              element={
+                <LazyPage>
+                  <WorkoutEditorPage mode="planned" />
+                </LazyPage>
+              }
+            />
+            <Route
+              path="/workouts/"
+              element={
+                <LazyPage>
+                  <WorkoutsLibraryPage />
+                </LazyPage>
+              }
+            />
+            <Route
+              path="/workouts/new/"
+              element={
+                <LazyPage>
+                  <WorkoutEditorPage mode="library" />
+                </LazyPage>
+              }
+            />
+            <Route
+              path="/workouts/:id/"
+              element={
+                <LazyPage>
+                  <WorkoutEditorPage mode="library" />
+                </LazyPage>
+              }
+            />
+            <Route
               path="/calendar/"
               element={
-                <Suspense
-                  fallback={
-                    <PageContainer variant="calendar" className="py-6 text-sm text-ink-muted">
-                      Загрузка…
-                    </PageContainer>
-                  }
-                >
+                <LazyPage>
                   <CalendarPage />
-                </Suspense>
+                </LazyPage>
               }
             />
             <Route
               path="/calendar/:year/:month/"
               element={
-                <Suspense
-                  fallback={
-                    <PageContainer variant="calendar" className="py-6 text-sm text-ink-muted">
-                      Загрузка…
-                    </PageContainer>
-                  }
-                >
+                <LazyPage>
                   <CalendarMonthPage />
-                </Suspense>
+                </LazyPage>
               }
             />
             <Route

@@ -122,4 +122,32 @@ urlpatterns = [
         views.RouteGpxDownloadView.as_view(),
         name='api_route_gpx',
     ),
+
+    path('workout-folders/', views.WorkoutFolderListCreateView.as_view(), name='api_workout_folders'),
+    path(
+        'workout-folders/<int:pk>/',
+        views.WorkoutFolderDetailView.as_view(),
+        name='api_workout_folder_detail',
+    ),
+    path('workouts/', views.WorkoutListCreateView.as_view(), name='api_workouts'),
+    path('workouts/parse/', views.WorkoutParseView.as_view(), name='api_workouts_parse'),
+    path('workouts/suggest/', views.WorkoutSuggestView.as_view(), name='api_workouts_suggest'),
+    path('workouts/<int:pk>/', views.WorkoutDetailView.as_view(), name='api_workout_detail'),
+    path('plan/calendar/', views.PlanCalendarView.as_view(), name='api_plan_calendar'),
+    path(
+        'plan/sync-intervals/',
+        views.PlanIntervalsSyncView.as_view(),
+        name='api_plan_sync_intervals',
+    ),
+    path(
+        'plan/sync-intervals/<str:task_id>/',
+        views.PlanIntervalsSyncStatusView.as_view(),
+        name='api_plan_sync_intervals_status',
+    ),
+    path('plan/workouts/', views.PlannedWorkoutListCreateView.as_view(), name='api_plan_workouts'),
+    path(
+        'plan/workouts/<int:pk>/',
+        views.PlannedWorkoutDetailView.as_view(),
+        name='api_plan_workout_detail',
+    ),
 ]

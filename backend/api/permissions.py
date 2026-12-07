@@ -42,3 +42,8 @@ class IsRouteOwner(BasePermission):
 class CanViewRoute(BasePermission):
     def has_object_permission(self, request, view, obj):
         return obj.is_visible_to(request.user)
+
+
+class IsWorkoutOwner(BasePermission):
+    def has_object_permission(self, request, view, obj):
+        return obj.profile_id == request.user.pk

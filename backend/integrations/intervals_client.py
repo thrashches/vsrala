@@ -116,6 +116,75 @@ class IntervalsClient:
         self._raise_for_status(response, f'Скачивание FIT {activity_id}')
         return _maybe_gunzip(response.content)
 
+    def list_events(
+        self,
+        oldest: str,
+        newest: str,
+        *,
+        category: str = 'WORKOUT',
+    ) -> list[dict[str, Any]]:
+        """List calendar events (planned workouts) for a local date range."""
+        params: dict[str, Any] = {
+            'oldest': oldest,
+            'newest': newest,
+        }
+        if category:
+            params['category'] = category
+        response = self._request(
+            'GET',
+            f'/athlete/{self.athlete_id}/events',
+            params=params,
+        )
+        self._raise_for_status(response, 'Список событий календаря')
+        data = response.json()
+        if data is None:
+            return []
+        if not isinstance(data, list):
+            raise IntervalsApiError('Неожиданный формат списка событий')
+        return data
+
+    def upsert_events(self, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Create/update calendar events via bulk upsert (external_id match)."""
+        response = self._request(
+            'POST',
+            f'/athlete/{self.athlete_id}/events/bulk',
+            params={'upsert': 'true'},
+            json=events,
+        )
+        self._raise_for_status(response, 'Выгрузка событий в Intervals')
+        data = response.json()
+        if data is None:
+            return []
+        if not isinstance(data, list):
+            raise IntervalsApiError('Неожиданный формат ответа upsert events')
+        return data
+
+    def update_event(self, event_id: int | str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Update an existing calendar event by Intervals id."""
+        response = self._request(
+            'PUT',
+            f'/athlete/{self.athlete_id}/events/{event_id}',
+            json=payload,
+        )
+        self._raise_for_status(response, f'Обновление события {event_id}')
+        data = response.json()
+        if not isinstance(data, dict):
+            raise IntervalsApiError('Неожиданный формат ответа update event')
+        return data
+
+    def create_event(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Create a single calendar event."""
+        response = self._request(
+            'POST',
+            f'/athlete/{self.athlete_id}/events',
+            json=payload,
+        )
+        self._raise_for_status(response, 'Создание события')
+        data = response.json()
+        if not isinstance(data, dict):
+            raise IntervalsApiError('Неожиданный формат ответа create event')
+        return data
+
 
 def _maybe_gunzip(payload: bytes) -> bytes:
     if len(payload) >= 2 and payload[0] == 0x1F and payload[1] == 0x8B:
